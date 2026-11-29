@@ -62,9 +62,22 @@ class MainActivity : FragmentActivity() {
         traiter(intent)
     }
 
-    private fun traiter(i: Intent?) {
+    /** Lien reçu d'une autre application pendant que Will of D est verrouillée : ouvert après le déverrouillage. */
+    private var lienEnAttente: String? = null
+
+    fun ouvrirLienEnAttente() {
+        val url = lienEnAttente ?: return
+        lienEnAttente = null
+        Navigateur.restaurer()
+        if (Navigateur.onglet.estAccueil) Navigateur.ouvrir(url) else Navigateur.nouvelOnglet(url)
+    }
+
+    // Une demande mal formée envoyée par une autre application ne doit jamais faire planter Will of D.
+    private fun traiter(i: Intent?) { runCatching { traiterDemande(i) } }
+
+    private fun traiterDemande(i: Intent?) {
         if (i == null) return
-        i.getStringExtra(EXTRA_ECRAN)?.let { ecranDemande.value = it }
+        i.getStringExtra(EXTRA_ECRAN)?.takeIf { it == "telechargements" }?.let { ecranDemande.value = it }
         val lien = when (i.action) {
             Intent.ACTION_VIEW -> i.dataString
             Intent.ACTION_SEND -> i.getStringExtra(Intent.EXTRA_TEXT)?.let { t ->
@@ -74,8 +87,10 @@ class MainActivity : FragmentActivity() {
         }
         if (!lien.isNullOrBlank()) {
             Navigateur.restaurer()
-            val url = Navigateur.versUrl(lien) ?: return
-            if (Navigateur.onglet.estAccueil) Navigateur.ouvrir(url) else Navigateur.nouvelOnglet(url)
+            val url = Navigateur.versUrl(lien.take(8192)) ?: return
+            lienEnAttente = url
+            // Verrouillée : aucune page n'est chargée derrière l'écran de verrouillage.
+            if (!Verrou.verrouille.value) ouvrirLienEnAttente()
         }
     }
 

@@ -31,6 +31,27 @@ object Reseau {
         return adresse
     }
 
+    private fun base(url: String?): String? =
+        runCatching { URL(url).host?.lowercase() }.getOrNull()?.let { com.thousandlabs.willofd.protection.Bloqueur.baseDomain(it) }
+
+    private fun memeSite(cible: String, page: String?): Boolean {
+        val a = base(cible) ?: return false
+        return page.isNullOrBlank() || a == base(page)
+    }
+
+    private fun origineDe(url: String): String =
+        runCatching { URL(url).let { "${it.protocol}://${it.authority}/" } }.getOrDefault("")
+
+    /**
+     * Cookies envoyés au téléchargement : ceux de l'espace privé pour un onglet privé (jamais ceux des onglets normaux),
+     * et, avec l'anti-pistage, aucun cookie vers un site tiers.
+     */
+    private fun cookiesPour(adresse: String, prive: Boolean, memeSite: Boolean): String? {
+        if (Reglages.antiPistage && !memeSite) return null
+        val gestionnaire = if (prive) com.thousandlabs.willofd.navigateur.Navigateur.cookiesPrives else CookieManager.getInstance()
+        return runCatching { gestionnaire?.getCookie(adresse) }.getOrNull()?.takeIf { it.isNotBlank() }
+    }
+
     private fun lireBorne(c: HttpURLConnection, max: Long): ByteArray {
         val annonce = c.contentLengthLong
         if (annonce > max) throw RefusSite("Élément trop volumineux")
@@ -55,7 +76,8 @@ object Reseau {
         origine: String?,
         agent: String,
         plage: String? = null,
-        delai: Int = 20_000
+        delai: Int = 20_000,
+        prive: Boolean = false
     ): HttpURLConnection {
         var adresse = controler(url, referer ?: url)
         repeat(6) {
@@ -67,10 +89,11 @@ object Reseau {
                 setRequestProperty("Accept", "*/*")
                 setRequestProperty("Accept-Language", "fr-FR,fr;q=0.9,en;q=0.7")
                 setRequestProperty("Accept-Encoding", "identity")
-                if (!referer.isNullOrBlank()) setRequestProperty("Referer", referer)
+                val memeSite = memeSite(adresse, referer)
+                // Vers un autre site, seule l'origine de la page est transmise, comme dans un navigateur ordinaire.
+                if (!referer.isNullOrBlank()) setRequestProperty("Referer", if (memeSite) referer else origineDe(referer))
                 if (!origine.isNullOrBlank()) setRequestProperty("Origin", origine)
-                runCatching { CookieManager.getInstance().getCookie(adresse) }.getOrNull()
-                    ?.takeIf { it.isNotBlank() }?.let { setRequestProperty("Cookie", it) }
+                cookiesPour(adresse, prive, memeSite)?.let { setRequestProperty("Cookie", it) }
                 if (plage != null) setRequestProperty("Range", plage)
             }
             val code = c.responseCode
@@ -84,8 +107,8 @@ object Reseau {
         throw RefusSite("Trop de redirections")
     }
 
-    fun lireTexte(url: String, referer: String?, origine: String?, agent: String): String {
-        val c = ouvrir(url, referer, origine, agent)
+    fun lireTexte(url: String, referer: String?, origine: String?, agent: String, prive: Boolean = false): String {
+        val c = ouvrir(url, referer, origine, agent, prive = prive)
         try {
             if (c.responseCode !in 200..299) throw RefusSite("Le site a refusé l'accès (code ${c.responseCode}).", c.responseCode)
             return String(lireBorne(c, MAX_TEXTE), Charsets.UTF_8)
@@ -94,8 +117,8 @@ object Reseau {
         }
     }
 
-    fun lireOctets(url: String, referer: String?, origine: String?, agent: String, plage: String? = null): ByteArray {
-        val c = ouvrir(url, referer, origine, agent, plage)
+    fun lireOctets(url: String, referer: String?, origine: String?, agent: String, plage: String? = null, prive: Boolean = false): ByteArray {
+        val c = ouvrir(url, referer, origine, agent, plage, prive = prive)
         try {
             if (c.responseCode !in 200..299) throw RefusSite("Le site a refusé l'accès (code ${c.responseCode}).", c.responseCode)
             return lireBorne(c, MAX_OCTETS)

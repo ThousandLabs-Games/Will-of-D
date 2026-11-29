@@ -67,6 +67,8 @@ class Onglet(val id: Long, adresse: String, val prive: Boolean = false) {
     var drm by mutableStateOf(false)
     var fluxLecteur by mutableStateOf(false)
     var dernierUsage by mutableLongStateOf(System.currentTimeMillis())
+    /** Boîtes de dialogue ouvertes par la page actuelle (limitées). */
+    @Volatile var dialogues = 0
     val medias = mutableStateListOf<MediaDetecte>()
     /** Domaines autorisés à la main après une redirection bloquée. */
     val autorises = HashSet<String>()
@@ -116,6 +118,10 @@ object Navigateur {
     private var prochainId = 1L
     private var restaure = false
     private val extractions = HashMap<String, RecepteurExtraction>()
+    private val jetonsExtraction = HashMap<String, String>()
+    /** Cookies de l'espace privé (null quand aucun onglet privé n'est ouvert) : utilisés pour ses téléchargements. */
+    @Volatile var cookiesPrives: android.webkit.CookieManager? = null
+        private set
 
     val onglet: Onglet
         get() {
@@ -191,9 +197,39 @@ object Navigateur {
         if (privePurge) return
         privePurge = true
         oublierPrive()
+        runCatching {
+            if (WebViewFeature.isFeatureSupported(WebViewFeature.SERVICE_WORKER_BASIC_USAGE)) {
+                proteger(androidx.webkit.ServiceWorkerControllerCompat.getInstance())
+            }
+        }
+    }
+
+    /**
+     * Les « service workers » (scripts d'arrière-plan des sites) passent par un autre chemin que les pages :
+     * sans ce contrôle, ils échapperaient au bloqueur et à HTTPS uniquement.
+     */
+    private fun proteger(sw: androidx.webkit.ServiceWorkerControllerCompat) {
+        runCatching {
+            sw.serviceWorkerWebSettings.apply {
+                allowFileAccess = false
+                allowContentAccess = false
+            }
+        }
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.SERVICE_WORKER_SHOULD_INTERCEPT_REQUEST)) return
+        sw.setServiceWorkerClient(object : androidx.webkit.ServiceWorkerClientCompat() {
+            override fun shouldInterceptRequest(request: WebResourceRequest): WebResourceResponse? {
+                val u = request.url.toString()
+                if (Reglages.httpsSeulement && u.startsWith("http://") && !Confidentialite.estLocal(request.url.host)) {
+                    return Bloqueur.emptyResponse()
+                }
+                val page = request.requestHeaders["Referer"] ?: request.requestHeaders["referer"]
+                return if (Bloqueur.shouldBlock(u, page)) Bloqueur.emptyResponse() else null
+            }
+        })
     }
 
     private fun oublierPrive() {
+        cookiesPrives = null
         runCatching {
             if (WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) {
                 ProfileStore.getInstance().deleteProfile(PROFIL_PRIVE)
@@ -297,15 +333,21 @@ object Navigateur {
 
     // ---------------------------------------------------------------- Outils de page
 
+    /** Jeton de la sélection en cours : seul le script de sélection lancé par l'utilisateur peut proposer un élément. */
+    @Volatile private var jetonSelection: String? = null
+
     fun demarrerSelection() {
         selection = true
         choix = null
-        onglet.vue?.evaluateJavascript(Scripts.SELECTEUR, null)
+        val j = Scripts.nouveauJeton()
+        jetonSelection = j
+        onglet.vue?.evaluateJavascript(Scripts.selecteur(j), null)
     }
 
     fun arreterSelection() {
         selection = false
         choix = null
+        jetonSelection = null
         onglet.vue?.evaluateJavascript(Scripts.selection("stop()"), null)
     }
 
@@ -342,7 +384,8 @@ object Navigateur {
     private fun lireAnalyse(texte: String): ResultatPages {
         val o = JSONObject(texte)
         val a = o.getJSONArray("images")
-        val toutes = List(a.length()) { i ->
+        // Plafond : une page piégée ne peut pas fabriquer une file de téléchargement démesurée.
+        val toutes = List(minOf(a.length(), 2000)) { i ->
             val x = a.getJSONObject(i)
             Triple(ImagePage(x.getString("u"), x.optInt("w"), x.optInt("h")), x.optInt("dw"), x.optBoolean("p"))
         }
@@ -380,18 +423,29 @@ object Navigateur {
         val o = parId(ongletId) ?: return false
         val v = o.vue ?: return false
         if (o.pageUrl?.substringBefore('#') != pageUrl.substringBefore('#')) return false
-        synchronized(extractions) { extractions[tache] = recepteur }
+        val jeton = Scripts.nouveauJeton()
+        synchronized(extractions) { extractions[tache] = recepteur; jetonsExtraction[tache] = jeton }
         principal.post {
             // Neutralisation ciblée des scripts qui bloquent l'enregistrement, puis récupération.
             if (Reglages.contournement) v.evaluateJavascript(Scripts.CONTOURNEMENT, null)
-            v.evaluateJavascript(Scripts.extraction(tache, urls), null)
+            v.evaluateJavascript(Scripts.extraction(tache, urls, jeton), null)
         }
         return true
     }
 
-    fun oublierExtraction(tache: String) { synchronized(extractions) { extractions.remove(tache) } }
+    fun oublierExtraction(tache: String) { synchronized(extractions) { extractions.remove(tache); jetonsExtraction.remove(tache) } }
 
-    private fun recepteur(tache: String): RecepteurExtraction? = synchronized(extractions) { extractions[tache] }
+    /** Récepteur d'une extraction, seulement si l'appel présente le jeton propre à cette extraction. */
+    private fun recepteur(tache: String, jeton: String?): RecepteurExtraction? {
+        synchronized(extractions) {
+            val attendu = jetonsExtraction[tache] ?: return null
+            if (!egal(jeton, attendu)) return null
+            return extractions[tache]
+        }
+    }
+
+    private fun egal(a: String?, b: String?): Boolean =
+        a != null && b != null && java.security.MessageDigest.isEqual(a.toByteArray(), b.toByteArray())
 
     // ---------------------------------------------------------------- Moteur de page
 
@@ -444,23 +498,35 @@ object Navigateur {
 
         @JavascriptInterface
         fun choisi(jeton: String?, selecteur: String, texte: String, nombre: Int) {
-            if (!valide(jeton) || selecteur.length > 500 || selecteur.contains('{') || selecteur.contains('}')) return
+            if (!Navigateur.egal(jeton, Navigateur.jetonSelection) || selecteur.length > 500 || selecteur.contains('{') || selecteur.contains('}')) return
             Navigateur.principal.post { if (o === Navigateur.onglet) Navigateur.choix = Triple(selecteur, texte, nombre) }
         }
 
         @JavascriptInterface
         fun image(jeton: String?, tache: String, index: Int, base64: String, mime: String) {
-            if (!valide(jeton)) return
-            val r = Navigateur.recepteur(tache) ?: return
+            val r = Navigateur.recepteur(tache, jeton) ?: return
             val octets = runCatching { android.util.Base64.decode(base64, android.util.Base64.DEFAULT) }.getOrNull()
             if (octets == null || octets.isEmpty()) r.echec(index) else r.image(index, octets, mime)
         }
 
         @JavascriptInterface
-        fun imageEchec(jeton: String?, tache: String, index: Int) { if (valide(jeton)) Navigateur.recepteur(tache)?.echec(index) }
+        fun imageEchec(jeton: String?, tache: String, index: Int) { Navigateur.recepteur(tache, jeton)?.echec(index) }
 
         @JavascriptInterface
-        fun extractionFinie(jeton: String?, tache: String) { if (valide(jeton)) Navigateur.recepteur(tache)?.fini() }
+        fun extractionFinie(jeton: String?, tache: String) { Navigateur.recepteur(tache, jeton)?.fini() }
+
+        /** Connexion WebSocket demandée par la page : refusée vers les publicités et pisteurs connus. */
+        @JavascriptInterface
+        fun socket(jeton: String?, url: String): Boolean {
+            if (!valide(jeton)) return false
+            val http = url.replaceFirst(Regex("^wss://", RegexOption.IGNORE_CASE), "https://")
+                .replaceFirst(Regex("^ws://", RegexOption.IGNORE_CASE), "http://")
+            if (Bloqueur.shouldBlock(http, o.pageUrl)) {
+                o.compteur.incrementAndGet()
+                return false
+            }
+            return true
+        }
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -470,7 +536,9 @@ object Navigateur {
         val w = WebView(context)
         if (o.prive) runCatching {
             if (WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) {
-                ProfileStore.getInstance().getOrCreateProfile(PROFIL_PRIVE)
+                val profil = ProfileStore.getInstance().getOrCreateProfile(PROFIL_PRIVE)
+                cookiesPrives = profil.cookieManager
+                proteger(profil.serviceWorkerController)
                 WebViewCompat.setProfile(w, PROFIL_PRIVE)
             }
         }
@@ -508,6 +576,33 @@ object Navigateur {
             }
 
             override fun onHideCustomView() { pleinEcran = null }
+
+            // Boîtes de dialogue des sites : au-delà de 3 par page, les suivantes sont refusées (plus de piège en boucle),
+            // et une page ne peut jamais empêcher de la quitter.
+            private fun tropDeDialogues(): Boolean {
+                if (++o.dialogues <= 3) return false
+                if (o.dialogues == 4 && o === onglet) signaler("Boîtes de dialogue de ce site bloquées")
+                return true
+            }
+
+            override fun onJsAlert(view: WebView, url: String?, message: String?, result: android.webkit.JsResult): Boolean {
+                if (!tropDeDialogues()) return false
+                result.cancel(); return true
+            }
+
+            override fun onJsConfirm(view: WebView, url: String?, message: String?, result: android.webkit.JsResult): Boolean {
+                if (!tropDeDialogues()) return false
+                result.cancel(); return true
+            }
+
+            override fun onJsPrompt(view: WebView, url: String?, message: String?, defaultValue: String?, result: android.webkit.JsPromptResult): Boolean {
+                if (!tropDeDialogues()) return false
+                result.cancel(); return true
+            }
+
+            override fun onJsBeforeUnload(view: WebView, url: String?, message: String?, result: android.webkit.JsResult): Boolean {
+                result.confirm(); return true
+            }
 
             override fun onGeolocationPermissionsShowPrompt(origin: String?, callback: android.webkit.GeolocationPermissions.Callback?) {
                 callback?.invoke(origin, false, false)
@@ -646,7 +741,9 @@ object Navigateur {
 
             override fun onPageStarted(view: WebView, u: String?, favicon: Bitmap?) {
                 o.pageUrl = u
-                if (u != null && u.startsWith("http")) o.url = u
+                // La barre d'adresse n'affiche une adresse qu'une fois la page réellement chargée (onPageCommitVisible,
+                // doUpdateVisitedHistory) : une navigation lancée puis avortée ne peut pas faire croire à un autre site.
+                o.dialogues = 0
                 o.compteur.set(0)
                 o.bloques = 0
                 o.drm = false
@@ -658,7 +755,10 @@ object Navigateur {
                 }
             }
 
-            override fun onPageCommitVisible(view: WebView, u: String?) { appliquerMasquage(view, u) }
+            override fun onPageCommitVisible(view: WebView, u: String?) {
+                if (u != null && u.startsWith("http")) o.url = u
+                appliquerMasquage(view, u)
+            }
 
             override fun doUpdateVisitedHistory(view: WebView, u: String?, isReload: Boolean) {
                 o.peutReculer = view.canGoBack()

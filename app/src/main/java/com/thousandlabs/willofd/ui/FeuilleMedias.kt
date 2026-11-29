@@ -302,7 +302,8 @@ private fun DialoguePreparation(o: Onglet, p: Preparation, onAnnuler: () -> Unit
                     sens = if (pages) sens else "",
                     agent = Confidentialite.agent(o.ordinateur),
                     pageUrl = urlPage,
-                    ongletId = o.id
+                    ongletId = o.id,
+                    prive = o.prive
                 )
                 val t = when (p) {
                     is Preparation.Video -> commun.copy(

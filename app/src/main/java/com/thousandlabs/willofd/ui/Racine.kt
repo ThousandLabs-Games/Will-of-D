@@ -92,6 +92,8 @@ fun Racine(activite: MainActivity) {
         }
     }
 
+    LaunchedEffect(verrouille) { if (!verrouille) activite.ouvrirLienEnAttente() }
+
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         if (verrouille) {
             EcranVerrou()

@@ -30,7 +30,7 @@ object MoteurDirect {
     suspend fun telecharger(t: Tache, dossier: File, avance: Avancement): String {
         val partiel = File(dossier, "video.part")
         var deja = if (partiel.exists()) partiel.length() else 0L
-        var c = Reseau.ouvrir(t.url, t.referer, t.origine, t.agent, if (deja > 0) "bytes=$deja-" else null)
+        var c = Reseau.ouvrir(t.url, t.referer, t.origine, t.agent, if (deja > 0) "bytes=$deja-" else null, prive = t.prive)
         try {
             var code = c.responseCode
             if (code == 416 && deja > 0) {
@@ -40,7 +40,7 @@ object MoteurDirect {
             if (code == 403 || code == 401) {
                 c.disconnect()
                 // Deuxième essai sans Origin, avec la page comme Referer (certains lecteurs l'exigent).
-                c = Reseau.ouvrir(t.url, t.pageUrl.ifBlank { t.referer }, null, t.agent, if (deja > 0) "bytes=$deja-" else null)
+                c = Reseau.ouvrir(t.url, t.pageUrl.ifBlank { t.referer }, null, t.agent, if (deja > 0) "bytes=$deja-" else null, prive = t.prive)
                 code = c.responseCode
             }
             if (code !in 200..299) throw RefusSite("Le site a refusé le téléchargement (code $code).", code)
@@ -61,6 +61,8 @@ object MoteurDirect {
                         if (n < 0) break
                         sortie.write(tampon, 0, n)
                         recus += n
+                        // Flux sans fin ou taille annoncée fausse : arrêt avant de remplir le téléphone.
+                        if ((recus - deja) % (64L * 1024 * 1024) < n) verifierEspace(dossier, 0L)
                         val maintenant = System.currentTimeMillis()
                         if (maintenant - dernier > 400) {
                             dernier = maintenant
@@ -80,6 +82,13 @@ object MoteurDirect {
 
     private fun finaliser(partiel: File, dossier: File, type: String?, url: String): String {
         if (partiel.length() < 32 * 1024) throw RefusSite("Fichier trop petit : ce n'est probablement pas la vidéo.")
+        // Une page web ou un script déguisé en vidéo est refusé : une vidéo ne commence jamais par « < ».
+        val debut = partiel.inputStream().use { e -> ByteArray(64).let { b -> b.copyOf(e.read(b).coerceAtLeast(0)) } }
+        val texte = String(debut, Charsets.ISO_8859_1).trimStart('\uFEFF', ' ', '\n', '\r', '\t')
+        if (texte.startsWith("<")) {
+            partiel.delete()
+            throw RefusSite("Le site a renvoyé une page web au lieu de la vidéo.")
+        }
         val ext = when {
             type?.contains("webm") == true -> "webm"
             type?.contains("matroska") == true -> "mkv"
@@ -200,13 +209,15 @@ object MoteurHls {
     suspend fun telecharger(t: Tache, dossier: File, avance: Avancement): String {
         avance(null, 0L, "Lecture du flux vidéo")
         var url = t.url
-        var texte = Reseau.lireTexte(url, t.referer, t.origine, t.agent)
+        var texte = Reseau.lireTexte(url, t.referer, t.origine, t.agent, prive = t.prive)
         if (!texte.trimStart().startsWith("#EXTM3U")) throw RefusSite("Le flux n'est pas lisible (liste HLS attendue).")
         if (texte.contains("#EXT-X-STREAM-INF")) {
             url = choisirVariante(texte, url)
-            texte = Reseau.lireTexte(url, t.referer, t.origine, t.agent)
+            texte = Reseau.lireTexte(url, t.referer, t.origine, t.agent, prive = t.prive)
         }
         val (segments, init) = lireSegments(texte, url)
+        // Liste piégée (des millions de morceaux) : refusée.
+        if (segments.isEmpty() || segments.size > 50_000) throw RefusSite("Flux vidéo anormal : téléchargement refusé.")
         val morceaux = File(dossier, "morceaux").apply { mkdirs() }
         val cles = ConcurrentHashMap<String, ByteArray>()
         val faits = AtomicInteger(morceaux.listFiles()?.count { it.name.endsWith(".seg") } ?: 0)
@@ -227,14 +238,15 @@ object MoteurHls {
                         while (true) {
                             coroutineContext.ensureActive()
                             try {
-                                var donnees = Reseau.lireOctets(s.url, t.referer, t.origine, t.agent, s.plage)
+                                var donnees = Reseau.lireOctets(s.url, t.referer, t.origine, t.agent, s.plage, prive = t.prive)
                                 s.cle?.let { k ->
                                     val uri = k.uri ?: throw RefusSite("Clé du flux introuvable.")
-                                    val cle = cles.getOrPut(uri) { Reseau.lireOctets(uri, t.referer, t.origine, t.agent) }
+                                    val cle = cles.getOrPut(uri) { Reseau.lireOctets(uri, t.referer, t.origine, t.agent, prive = t.prive) }
                                     if (cle.size != 16) throw RefusSite("Clé du flux refusée par le site.")
                                     donnees = dechiffrer(donnees, cle, k.iv ?: ivSequence(s.sequence))
                                 }
                                 if (init == null) donnees = nettoyerTs(donnees)
+                                if (i % 200 == 0) verifierEspace(dossier, 0L)
                                 val tmp = File(morceaux, "%06d.part".format(i))
                                 tmp.writeBytes(donnees)
                                 if (!tmp.renameTo(fichier)) throw IOException("écriture impossible")
@@ -261,7 +273,7 @@ object MoteurHls {
         val sortie = File(dossier, "video.$ext.part")
         verifierEspace(dossier, octets.get())
         FileOutputStream(sortie).use { out ->
-            if (init != null) out.write(Reseau.lireOctets(init, t.referer, t.origine, t.agent))
+            if (init != null) out.write(Reseau.lireOctets(init, t.referer, t.origine, t.agent, prive = t.prive))
             for (i in segments.indices) {
                 coroutineContext.ensureActive()
                 File(morceaux, "%06d.seg".format(i)).inputStream().use { it.copyTo(out, 256 * 1024) }

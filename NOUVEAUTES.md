@@ -1,3 +1,16 @@
+## Will of D 1.1.2
+
+Corrections issues d'un test d'intrusion complet :
+
+- Barre d'adresse : elle n'affiche une adresse qu'une fois la page réellement chargée ; un site piégé ne peut plus faire croire qu'il est un autre site.
+- Boîtes de dialogue des sites limitées à 3 par page : fini les pièges en boucle, et une page ne peut plus empêcher de la quitter.
+- Bloqueur étendu aux scripts d'arrière-plan des sites (service workers) et aux connexions WebSocket vers les pisteurs.
+- Outils « Masquer un élément » et récupération des pages protégés par un jeton à usage unique : un site ne peut plus voler le jeton de Will of D.
+- Téléchargements depuis un onglet privé : cookies de l'espace privé uniquement ; avec l'anti-pistage, aucun cookie envoyé à un site tiers et seule l'origine de la page transmise.
+- Fichiers piégés refusés : page web déguisée en vidéo, flux vidéo démesuré, téléchargement sans fin qui remplirait le téléphone.
+- Éléments masqués, sites sans bloqueur et suites de chapitres désormais chiffrés eux aussi.
+- Lien envoyé par une autre application pendant le verrouillage : ouvert seulement après le déverrouillage ; une demande mal formée ne peut plus faire planter l'application.
+
 ## Will of D 1.1.1
 
 - Anti-détection : le navigateur se présente aux sites comme Chrome, y compris dans les indices techniques (Client Hints), et non plus comme un moteur intégré à une application.

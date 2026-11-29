@@ -92,6 +92,8 @@ private val GUIDE = listOf(
             "Les fenêtres surgissantes sont examinées sans rien charger : le site visé ne reçoit aucune connexion tant que vous ne l'avez pas ouvert.",
             "Will of D change à chaque lancement le nom de ses outils internes dans les pages, et se présente comme Chrome : un site ne peut ni la reconnaître ni se faire passer pour elle.",
             "Les téléchargements n'acceptent que des adresses web, jamais un fichier du téléphone ni le réseau local depuis un site public.",
+            "La barre d'adresse montre toujours le site réellement affiché. Un site qui ouvre plus de 3 boîtes de dialogue voit les suivantes refusées.",
+            "Un lien envoyé par une autre application pendant que Will of D est verrouillée ne s'ouvre qu'après le déverrouillage.",
             "Pour aller plus loin : Paramètres du téléphone, Réseau, « DNS privé », puis saisissez dns.quad9.net. Vos recherches d'adresses sont alors chiffrées pour toutes les applications."
         )
     ),
@@ -196,6 +198,19 @@ private val GUIDE = listOf(
 private class Version(val numero: String, val points: List<String>)
 
 private val NOUVEAUTES = listOf(
+    Version(
+        "1.1.2",
+        listOf(
+            "Barre d'adresse : elle n'affiche une adresse qu'une fois la page réellement chargée ; un site piégé ne peut plus faire croire qu'il est un autre site.",
+            "Boîtes de dialogue des sites limitées à 3 par page : fini les pièges en boucle, et une page ne peut plus empêcher de la quitter.",
+            "Bloqueur étendu aux scripts d'arrière-plan des sites (service workers) et aux connexions WebSocket vers les pisteurs.",
+            "Outils « Masquer un élément » et récupération des pages protégés par un jeton à usage unique : un site ne peut plus voler le jeton de Will of D.",
+            "Téléchargements depuis un onglet privé : cookies de l'espace privé uniquement ; avec l'anti-pistage, aucun cookie envoyé à un site tiers et seule l'origine de la page transmise.",
+            "Fichiers piégés refusés : page web déguisée en vidéo, flux vidéo démesuré, téléchargement sans fin qui remplirait le téléphone.",
+            "Éléments masqués, sites sans bloqueur et suites de chapitres désormais chiffrés eux aussi.",
+            "Lien envoyé par une autre application pendant le verrouillage : ouvert seulement après le déverrouillage ; une demande mal formée ne peut plus faire planter l'application."
+        )
+    ),
     Version(
         "1.1.1",
         listOf(

@@ -21,8 +21,11 @@ object Scripts {
 
     /** Nom du pont dans les pages, différent à chaque lancement. */
     val pont: String = "_" + lettres(11)
-    /** Jeton exigé à chaque appel du pont. */
+    /** Jeton exigé à chaque appel du garde. Les outils ponctuels (sélection, extraction) reçoivent leur propre jeton. */
     val jeton: String = ByteArray(24).also { hasard.nextBytes(it) }.joinToString("") { "%02x".format(it) }
+    /** Jeton à usage unique pour une opération ponctuelle. */
+    fun nouveauJeton(): String = ByteArray(24).also { hasard.nextBytes(it) }.joinToString("") { "%02x".format(it) }
+
     /** Préfixe des marqueurs posés dans les pages. */
     private val marque: String = "_" + lettres(7)
 
@@ -50,6 +53,11 @@ object Scripts {
     private const val GARDE = """
 if(window.§X§)return;try{Object.defineProperty(window,'§X§',{value:1});}catch(e){window.§X§=1;}
 cfg=cfg||{};var W=window[§P§];var J=§J§;
+try{Object.defineProperty(window,'§X§W',{value:W,writable:false,configurable:false,enumerable:false});}catch(e){}
+if(window.WebSocket&&W){var WS=window.WebSocket;var S=function(u,p){var ok=true;
+try{ok=W.socket(J,String(new URL(u,location.href).href));}catch(e){}
+if(!ok)throw new DOMException('Connexion bloquée','SecurityError');return p===undefined?new WS(u):new WS(u,p);};
+S.prototype=WS.prototype;S.CONNECTING=0;S.OPEN=1;S.CLOSING=2;S.CLOSED=3;try{window.WebSocket=S;}catch(e){}}
 if(cfg.empreinte){try{
 var N=Navigator.prototype;
 function fixe(o,k,v){try{Object.defineProperty(o,k,{get:function(){return v;},configurable:true});}catch(e){}}
@@ -121,10 +129,10 @@ setTimeout(function(){try{v.pause();v.muted=false;}catch(e){}},2500);}catch(e){}
 return 'ok';})()"""
 
     /** Récupère les images depuis la page elle-même (cookies et protections du site compris). */
-    fun extraction(tache: String, urls: List<String>): String =
-        "(" + r(EXTRACTION) + ")(" + JSONObject.quote(tache) + "," + JSONArray(urls).toString() + ");"
+    fun extraction(tache: String, urls: List<String>, jetonOp: String): String =
+        "(" + r(EXTRACTION) + ")(" + JSONObject.quote(tache) + "," + JSONArray(urls).toString() + "," + JSONObject.quote(jetonOp) + ");"
 
-    private const val EXTRACTION = """function(job,urls){var W=window[§P§];var J=§J§;var i=0;
+    private const val EXTRACTION = """function(job,urls,J){var W=window.§X§W||window[§P§];var i=0;
 function trouver(u){var l=document.images;for(var k=0;k<l.length;k++){if(l[k].currentSrc==u||l[k].src==u||l[k].getAttribute('data-src')==u)return l[k];}return null;}
 function toile(k,u){var img=trouver(u);if(img&&img.complete&&img.naturalWidth){try{var cv=document.createElement('canvas');cv.width=img.naturalWidth;cv.height=img.naturalHeight;
 cv.getContext('2d').drawImage(img,0,0);var d=cv.toDataURL('image/png');W.image(J,job,k,d.substring(d.indexOf(',')+1),'image/png');return;}catch(e){}}W.imageEchec(J,job,k);}
@@ -135,10 +143,11 @@ fr.onerror=function(){toile(k,u);suivant();};fr.readAsDataURL(b);}).catch(functi
 suivant();}"""
 
     /** Mode « Masquer un élément » : on touche un élément, il est encadré, puis masqué sur tout le site. */
-    val SELECTEUR: String get() = r(SELECTEUR_BRUT)
+    /** Mode « Masquer un élément », avec un jeton valable pour cette seule sélection. */
+    fun selecteur(jetonOp: String): String = r(SELECTEUR_BRUT).replace("§O§", JSONObject.quote(jetonOp))
 
     private const val SELECTEUR_BRUT = """(function(){
-if(window.§X§Q)return;window.§X§Q=true;var W=window[§P§];var J=§J§;
+if(window.§X§Q)return;window.§X§Q=true;var W=window.§X§W||window[§P§];var J=§O§;
 var box=document.createElement('div');
 box.style.cssText='position:absolute;z-index:2147483647;pointer-events:none;border:2px solid #E8B84A;background:rgba(232,184,74,.18);border-radius:3px;';
 document.documentElement.appendChild(box);var cur=null;

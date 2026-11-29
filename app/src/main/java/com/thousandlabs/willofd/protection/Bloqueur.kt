@@ -358,7 +358,7 @@ object Bloqueur {
      * Éléments masqués à la main par le lecteur (mode « Masquer un élément », comme sur Brave).
      */
     object UserHiding {
-        private fun all(): JSONObject = runCatching { JSONObject(Reglages.texte("masques", "{}")) }.getOrDefault(JSONObject())
+        private fun all(): JSONObject = runCatching { JSONObject(Reglages.texteChiffre("masques", "{}")) }.getOrDefault(JSONObject())
 
         fun selectors(host: String): List<String> {
             val o = all()
@@ -377,7 +377,7 @@ object Bloqueur {
             for (i in 0 until a.length()) if (a.getString(i) == selector) return
             a.put(selector)
             o.put(key, a)
-            Reglages.ecrire("masques", o.toString())
+            Reglages.ecrireTexteChiffre("masques", o.toString())
         }
 
         fun remove(host: String, selector: String) {
@@ -386,11 +386,11 @@ object Bloqueur {
             val kept = org.json.JSONArray()
             for (i in 0 until a.length()) if (a.getString(i) != selector) kept.put(a.getString(i))
             if (kept.length() == 0) o.remove(host) else o.put(host, kept)
-            Reglages.ecrire("masques", o.toString())
+            Reglages.ecrireTexteChiffre("masques", o.toString())
         }
 
         fun clear(host: String) {
-            val o = all(); o.remove(host); Reglages.ecrire("masques", o.toString())
+            val o = all(); o.remove(host); Reglages.ecrireTexteChiffre("masques", o.toString())
         }
 
         /** Éléments masqués qui s'appliquent à ce site : (clé du site, sélecteur). */

@@ -44,6 +44,26 @@ object Reglages {
 
     fun ecrireListe(cle: String, l: List<String>) { sp.edit().putString(cle, JSONArray(l).toString()).apply(); bump() }
 
+    /** Valeurs sensibles déjà déchiffrées, gardées en mémoire (le bloqueur les consulte à chaque requête). */
+    private val enClair = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    /** Texte sensible (sites visités, séries lues) : chiffré sur le téléphone, en clair seulement en mémoire. */
+    fun texteChiffre(cle: String, def: String): String {
+        enClair[cle]?.let { return it }
+        val brut = sp.getString(cle, null) ?: return def
+        val clair = runCatching { Coffre.dechiffrer(brut) }.getOrNull() ?: return def
+        // Ancienne valeur en clair : réécrite chiffrée.
+        if (!Coffre.estChiffre(brut)) runCatching { sp.edit().putString(cle, Coffre.chiffrer(clair)).apply() }
+        enClair[cle] = clair
+        return clair
+    }
+
+    fun ecrireTexteChiffre(cle: String, v: String) {
+        enClair[cle] = v
+        runCatching { Coffre.chiffrer(v) }.getOrNull()?.let { sp.edit().putString(cle, it).apply() }
+        bump()
+    }
+
     /** Liste sensible (adresses des onglets) : chiffrée avec la clé matérielle du téléphone. */
     fun listeChiffree(cle: String): List<String> = runCatching {
         val a = JSONArray(Coffre.dechiffrer(sp.getString(cle, "[]") ?: "[]"))
@@ -67,7 +87,9 @@ object Reglages {
     /** Réduit les traces qui permettent de reconnaître le téléphone d'un site à l'autre (empreinte, WebRTC). */
     var antiEmpreinte: Boolean get() = bool("empreinte", true); set(v) = ecrire("empreinte", v)
     var majListesAuto: Boolean get() = bool("listes_auto", true); set(v) = ecrire("listes_auto", v)
-    var sitesSansBlocage: List<String> get() = liste("sans_blocage"); set(v) = ecrireListe("sans_blocage", v)
+    var sitesSansBlocage: List<String>
+        get() = runCatching { JSONArray(texteChiffre("sans_blocage", "[]")).let { a -> List(a.length()) { a.getString(it) } } }.getOrDefault(emptyList())
+        set(v) = ecrireTexteChiffre("sans_blocage", JSONArray(v).toString())
 
     // ---------------------------------------------------------------- Navigation
     var modeOrdinateur: Boolean get() = bool("ordi", false); set(v) = ecrire("ordi", v)
@@ -103,10 +125,10 @@ object Reglages {
 
     /** Dernière partie envoyée pour chaque chapitre (continuité des suites téléchargées plus tard). */
     fun prochainePartie(cleElement: String): Int {
-        val o = runCatching { JSONObject(texte("parties", "{}")) }.getOrDefault(JSONObject())
+        val o = runCatching { JSONObject(texteChiffre("parties", "{}")) }.getOrDefault(JSONObject())
         val p = o.optInt(cleElement, 0) + 1
         o.put(cleElement, p)
-        ecrire("parties", o.toString())
+        ecrireTexteChiffre("parties", o.toString())
         return p
     }
 }

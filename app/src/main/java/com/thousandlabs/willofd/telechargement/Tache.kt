@@ -26,6 +26,8 @@ data class Tache(
     val images: List<String> = emptyList(),
     val pageUrl: String = "",
     val ongletId: Long = -1L,
+    /** Lancé depuis un onglet privé : utilise les cookies de l'espace privé, jamais ceux des onglets normaux. */
+    val prive: Boolean = false,
     // Suivi
     val etat: EtatTache = EtatTache.ATTENTE,
     val progression: Float = 0f,
@@ -37,7 +39,7 @@ data class Tache(
         put("id", id); put("pages", pages); put("titre", titre); put("serie", serie); put("numero", numero)
         put("partie", partie); put("cle_serie", cleSerie); put("cle_element", cleElement); put("sens", sens)
         put("agent", agent); put("url", url); put("genre", genreMedia.name); put("referer", referer); put("origine", origine)
-        put("images", JSONArray(images)); put("page", pageUrl); put("onglet", ongletId)
+        put("images", JSONArray(images)); put("page", pageUrl); put("onglet", ongletId); put("prive", prive)
         put("etat", etat.name); put("progression", progression.toDouble()); put("octets", octets); put("detail", detail); put("cree", cree)
     }
 
@@ -62,6 +64,7 @@ data class Tache(
                 images = List(im.length()) { im.getString(it) },
                 pageUrl = o.optString("page"),
                 ongletId = o.optLong("onglet", -1L),
+                prive = o.optBoolean("prive", false),
                 etat = runCatching { EtatTache.valueOf(o.optString("etat")) }.getOrDefault(EtatTache.ATTENTE),
                 progression = o.optDouble("progression", 0.0).toFloat(),
                 octets = o.optLong("octets"),

@@ -67,7 +67,7 @@ object MoteurPages {
             var ok = false
             for (essai in 1..2) {
                 try {
-                    val donnees = Reseau.lireOctets(t.images[i], t.pageUrl, null, t.agent)
+                    val donnees = Reseau.lireOctets(t.images[i], t.pageUrl, null, t.agent, prive = t.prive)
                     if (enregistrer(dossier, i, n, donnees)) { ok = true; octets += donnees.size; break }
                 } catch (e: IOException) {
                     if (e is RefusSite && (e.code == 403 || e.code == 401)) break
