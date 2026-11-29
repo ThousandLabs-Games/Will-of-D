@@ -79,11 +79,15 @@ fun EcranMisesAJour(onRetour: () -> Unit) {
                 runCatching { MisesAJour.telecharger(contexte, v) { p -> etat = EtatMaj.Telechargement(v, p) } }.fold(
                     onSuccess = { apk ->
                         when (MisesAJour.verifierSignature(contexte, apk)) {
+                            Signature.CONFORME -> EtatMaj.Pret(v, apk)
                             Signature.DIFFERENTE -> {
                                 apk.delete()
                                 EtatMaj.Erreur("Le fichier téléchargé n'est pas signé par Thousand Labs Games : installation bloquée.")
                             }
-                            else -> EtatMaj.Pret(v, apk)
+                            Signature.INDETERMINEE -> {
+                                apk.delete()
+                                EtatMaj.Erreur("La signature du fichier n'a pas pu être vérifiée : installation bloquée par sécurité. Réessayez plus tard.")
+                            }
                         }
                     },
                     onFailure = { EtatMaj.Erreur(it.message ?: "Téléchargement interrompu.") }

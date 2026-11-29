@@ -22,6 +22,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -32,6 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -41,7 +43,7 @@ import com.thousandlabs.willofd.securite.Biometrie
 import com.thousandlabs.willofd.securite.Verrou
 import kotlinx.coroutines.delay
 
-/** Clavier de code à 4–8 chiffres, utilisé pour déverrouiller et pour définir un code. */
+/** Clavier de code à 4–12 chiffres, utilisé pour déverrouiller et pour définir un code. */
 @Composable
 fun ClavierCode(
     titre: String,
@@ -52,6 +54,13 @@ fun ClavierCode(
     onValider: (String) -> Unit
 ) {
     var code by remember { mutableStateOf("") }
+    // Refuse les appuis quand une autre application dessine par-dessus (piège de superposition).
+    val vue = LocalView.current
+    DisposableEffect(vue) {
+        val avant = vue.filterTouchesWhenObscured
+        vue.filterTouchesWhenObscured = true
+        onDispose { vue.filterTouchesWhenObscured = avant }
+    }
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
@@ -73,7 +82,7 @@ fun ClavierCode(
         Text(titre, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
         Text(sousTitre, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
         Spacer(Modifier.height(20.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             repeat(maxOf(4, code.length)) { i ->
                 Box(
                     Modifier
@@ -110,7 +119,7 @@ fun ClavierCode(
                                             onValider(saisi)
                                         }
                                     }
-                                    else -> { if (code.length < 8) code += t }
+                                    else -> { if (code.length < 12) code += t }
                                 }
                             }
                     ) {

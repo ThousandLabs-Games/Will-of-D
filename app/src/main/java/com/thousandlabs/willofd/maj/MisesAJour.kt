@@ -28,7 +28,7 @@ enum class Signature { CONFORME, DIFFERENTE, INDETERMINEE }
 object MisesAJour {
 
     private fun ouvrir(url: String): java.net.HttpURLConnection =
-        (java.net.URL(url).openConnection() as java.net.HttpURLConnection).apply {
+        (java.net.URL(url).openConnection() as javax.net.ssl.HttpsURLConnection).apply {
             connectTimeout = 15_000
             readTimeout = 60_000
             setRequestProperty("User-Agent", "WillOfD")
@@ -37,6 +37,8 @@ object MisesAJour {
 
     private const val URL_DERNIERE = "https://api.github.com/repos/ThousandLabs-Games/Will-of-D/releases/latest"
     const val URL_RELEASES = "https://github.com/ThousandLabs-Games/Will-of-D/releases"
+    private const val PREFIXE_APK = "https://github.com/ThousandLabs-Games/Will-of-D/releases/download/"
+    private const val TAILLE_MAX = 300L * 1024 * 1024
 
     fun derniereVersion(): VersionDistante {
         val connexion = ouvrir(URL_DERNIERE)
@@ -62,6 +64,9 @@ object MisesAJour {
                 }
             }
             if (url.isEmpty()) throw IOException("La dernière version ne contient pas d'APK.")
+            // Seul un fichier publié sur le dépôt officiel est accepté.
+            if (!url.startsWith(PREFIXE_APK)) throw IOException("Adresse de téléchargement inattendue : mise à jour refusée.")
+            if (taille > TAILLE_MAX) throw IOException("Fichier de mise à jour anormalement volumineux : refusé.")
             return VersionDistante(
                 version = json.optString("tag_name").removePrefix("v"),
                 notes = json.optString("body"),
@@ -96,6 +101,7 @@ object MisesAJour {
         nettoyer(context)
         val cible = File(dossier(context), "Will-of-D-${v.version}.apk")
         val temporaire = File(cible.path + ".part")
+        if (!v.urlApk.startsWith(PREFIXE_APK)) throw IOException("Adresse de téléchargement inattendue : mise à jour refusée.")
         val connexion = ouvrir(v.urlApk)
         try {
             if (connexion.responseCode != 200) throw IOException("Téléchargement refusé (code ${connexion.responseCode}).")
@@ -109,6 +115,7 @@ object MisesAJour {
                         if (n < 0) break
                         sortie.write(tampon, 0, n)
                         faits += n
+                        if (faits > TAILLE_MAX) throw IOException("Fichier de mise à jour anormalement volumineux : refusé.")
                         if (total > 0) progression(faits.toFloat() / total)
                     }
                     sortie.flush()

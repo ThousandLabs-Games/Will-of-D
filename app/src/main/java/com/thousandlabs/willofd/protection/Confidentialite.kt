@@ -48,7 +48,12 @@ object Confidentialite {
             javaScriptCanOpenWindowsAutomatically = false
             setSupportMultipleWindows(true)
             mediaPlaybackRequiresUserGesture = true
-            mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+            @Suppress("DEPRECATION")
+            allowFileAccessFromFileURLs = false
+            @Suppress("DEPRECATION")
+            allowUniversalAccessFromFileURLs = false
+            // Une page chiffrée ne charge jamais d'élément non chiffré (images, scripts, vidéos).
+            mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
             builtInZoomControls = true
             displayZoomControls = false
             loadWithOverviewMode = true
@@ -65,6 +70,26 @@ object Confidentialite {
         if (WebViewFeature.isFeatureSupported(WebViewFeature.REQUESTED_WITH_HEADER_ALLOW_LIST)) {
             runCatching { WebSettingsCompat.setRequestedWithHeaderOriginAllowList(web.settings, emptySet()) }
         }
+        // Aucune mesure publicitaire « Attribution Reporting » transmise par le moteur.
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.ATTRIBUTION_REGISTRATION_BEHAVIOR)) {
+            runCatching {
+                WebSettingsCompat.setAttributionRegistrationBehavior(web.settings, WebSettingsCompat.ATTRIBUTION_BEHAVIOR_DISABLED)
+            }
+        }
+        // Le contenu des pages n'est jamais inspectable depuis un ordinateur branché au téléphone.
+        WebView.setWebContentsDebuggingEnabled(false)
+    }
+
+    /** Adresse du téléphone lui-même ou du réseau local (box, imprimante…). */
+    fun estLocal(hote: String?): Boolean {
+        val h = hote?.lowercase()?.trim('[', ']') ?: return false
+        if (h == "localhost" || h.endsWith(".localhost") || h.endsWith(".local") || h == "::1") return true
+        val p = h.split('.').mapNotNull { it.toIntOrNull() }
+        if (p.size == 4 && h.count { it == '.' } == 3) {
+            return p[0] == 127 || p[0] == 10 || p[0] == 0 || (p[0] == 169 && p[1] == 254) ||
+                (p[0] == 172 && p[1] in 16..31) || (p[0] == 192 && p[1] == 168) || (p[0] == 100 && p[1] in 64..127)
+        }
+        return h.contains(':') && (h.startsWith("fe80:") || h.startsWith("fc") || h.startsWith("fd"))
     }
 
     /** En-têtes « ne me pistez pas ». */
@@ -90,8 +115,10 @@ object Confidentialite {
 
     /** Passe en connexion sécurisée (https) quand l'option est active. */
     fun securiser(url: String): String =
-        if (Reglages.httpsSeulement && url.startsWith("http://") && !url.startsWith("http://localhost") && !url.startsWith("http://127.")) {
-            "https://" + url.removePrefix("http://")
+        if (Reglages.httpsSeulement && url.startsWith("http://", ignoreCase = true) &&
+            !estLocal(runCatching { Uri.parse(url).host }.getOrNull())
+        ) {
+            "https://" + url.substring(7)
         } else url
 
     /** Efface cookies, cache, stockage des sites et formulaires. */

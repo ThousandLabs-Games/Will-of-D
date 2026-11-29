@@ -3,6 +3,7 @@ package com.thousandlabs.willofd.depot
 import android.content.ContentProvider
 import android.content.ContentValues
 import android.content.UriMatcher
+import android.content.pm.PackageManager
 import android.database.Cursor
 import android.database.MatrixCursor
 import android.net.Uri
@@ -45,8 +46,13 @@ class FournisseurDepot : ContentProvider() {
     private fun controler() {
         val uid = android.os.Binder.getCallingUid()
         if (uid == Process.myUid()) return
-        val paquets = context?.packageManager?.getPackagesForUid(uid).orEmpty()
-        if (RIO !in paquets) throw SecurityException("Accès réservé à Rio Poneglyph")
+        val pm = context?.packageManager ?: throw SecurityException("Accès refusé")
+        val paquets = pm.getPackagesForUid(uid).orEmpty()
+        if (paquets.size != 1 || paquets[0] != RIO) throw SecurityException("Accès réservé à Rio Poneglyph")
+        // Double contrôle : Rio Poneglyph doit porter exactement la même signature que Will of D.
+        if (pm.checkSignatures(context!!.packageName, RIO) != PackageManager.SIGNATURE_MATCH) {
+            throw SecurityException("Signature de Rio Poneglyph non reconnue")
+        }
     }
 
     override fun query(uri: Uri, projection: Array<out String>?, selection: String?, selectionArgs: Array<out String>?, sortOrder: String?): Cursor? {
@@ -72,7 +78,7 @@ class FournisseurDepot : ContentProvider() {
         }
     }
 
-    override fun getType(uri: Uri): String? = when (regles.match(uri)) {
+    override fun getType(uri: Uri): String? = if (runCatching { controler() }.isFailure) null else when (regles.match(uri)) {
         FICHIER -> Depot.mimeDe(uri.lastPathSegment ?: "")
         else -> null
     }

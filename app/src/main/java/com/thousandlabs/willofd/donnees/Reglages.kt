@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import com.thousandlabs.willofd.securite.Coffre
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -43,6 +44,17 @@ object Reglages {
 
     fun ecrireListe(cle: String, l: List<String>) { sp.edit().putString(cle, JSONArray(l).toString()).apply(); bump() }
 
+    /** Liste sensible (adresses des onglets) : chiffrée avec la clé matérielle du téléphone. */
+    fun listeChiffree(cle: String): List<String> = runCatching {
+        val a = JSONArray(Coffre.dechiffrer(sp.getString(cle, "[]") ?: "[]"))
+        List(a.length()) { a.getString(it) }
+    }.getOrDefault(emptyList())
+
+    fun ecrireListeChiffree(cle: String, l: List<String>) {
+        val v = runCatching { Coffre.chiffrer(JSONArray(l).toString()) }.getOrNull()
+        if (v == null) sp.edit().remove(cle).apply() else sp.edit().putString(cle, v).apply()
+    }
+
     // ---------------------------------------------------------------- Protection
     var blocagePub: Boolean get() = bool("pub", true); set(v) = ecrire("pub", v)
     var antiPistage: Boolean get() = bool("pistage", true); set(v) = ecrire("pistage", v)
@@ -52,6 +64,8 @@ object Reglages {
     var bloquerFenetres: Boolean get() = bool("popups", true); set(v) = ecrire("popups", v)
     var antiCalques: Boolean get() = bool("calques", true); set(v) = ecrire("calques", v)
     var bloquerApplis: Boolean get() = bool("applis", true); set(v) = ecrire("applis", v)
+    /** Réduit les traces qui permettent de reconnaître le téléphone d'un site à l'autre (empreinte, WebRTC). */
+    var antiEmpreinte: Boolean get() = bool("empreinte", true); set(v) = ecrire("empreinte", v)
     var majListesAuto: Boolean get() = bool("listes_auto", true); set(v) = ecrire("listes_auto", v)
     var sitesSansBlocage: List<String> get() = liste("sans_blocage"); set(v) = ecrireListe("sans_blocage", v)
 
@@ -75,7 +89,10 @@ object Reglages {
 
     // ---------------------------------------------------------------- Sécurité
     var verrouActif: Boolean get() = bool("verrou", false); set(v) = ecrire("verrou", v)
-    /** 0 = seulement à l'ouverture de l'application, 1 = après 5 minutes, 2 = après 30 minutes en arrière-plan. */
+    /**
+     * 0 = seulement à l'ouverture de l'application, 1 = après 5 minutes, 2 = après 30 minutes en arrière-plan,
+     * 3 = dès que l'application est quittée (choix facultatif).
+     */
     var verrouDelai: Int get() = entier("verrou_delai", 0); set(v) = ecrire("verrou_delai", v)
     var biometrie: Boolean get() = bool("biometrie", false); set(v) = ecrire("biometrie", v)
     var capturesBloquees: Boolean get() = bool("captures", false); set(v) = ecrire("captures", v)

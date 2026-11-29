@@ -2,34 +2,68 @@ package com.thousandlabs.willofd.navigateur
 
 import com.thousandlabs.willofd.donnees.Reglages
 import org.json.JSONArray
+import java.security.SecureRandom
 import org.json.JSONObject
 
 /**
- * Scripts injectés dans les pages. Le pont avec l'application s'appelle « WillOfD » ;
- * il ne fait que recevoir des signalements : aucune fonction sensible n'est exposée aux pages.
+ * Scripts injectés dans les pages.
+ *
+ * Le pont avec l'application ne fait que recevoir des signalements : aucune fonction sensible n'est exposée.
+ * Son nom et les marqueurs posés dans les pages sont tirés au hasard à chaque lancement, et chaque appel doit
+ * présenter un jeton secret : un site ne peut ni reconnaître Will of D à un nom fixe, ni se faire passer pour elle.
  */
 object Scripts {
+    private val hasard = SecureRandom()
+    private fun lettres(n: Int): String {
+        val a = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
+        return String(CharArray(n) { a[hasard.nextInt(a.length)] })
+    }
+
+    /** Nom du pont dans les pages, différent à chaque lancement. */
+    val pont: String = "_" + lettres(11)
+    /** Jeton exigé à chaque appel du pont. */
+    val jeton: String = ByteArray(24).also { hasard.nextBytes(it) }.joinToString("") { "%02x".format(it) }
+    /** Préfixe des marqueurs posés dans les pages. */
+    private val marque: String = "_" + lettres(7)
+
+    private fun r(s: String): String = s
+        .replace("§P§", JSONObject.quote(pont))
+        .replace("§J§", JSONObject.quote(jeton))
+        .replace("§X§", marque)
 
     /** Configuration du garde, recalculée à chaque création de page. */
     fun configGarde(): String = JSONObject()
         .put("fenetres", Reglages.bloquerFenetres)
         .put("calques", Reglages.antiCalques)
+        .put("empreinte", Reglages.antiEmpreinte)
         .toString()
 
     /**
-     * Garde exécuté au tout début de chaque document (page et cadres) :
-     * fenêtres surgissantes, calques publicitaires invisibles, détection des vidéos et des contenus protégés.
+     * Garde exécuté au tout début de chaque document (page et cadres) : fenêtres surgissantes, calques publicitaires
+     * invisibles, anti-empreinte, détection des vidéos et des contenus protégés.
      */
-    fun garde(): String = "window.__wodCfg=" + configGarde() + ";" + GARDE
+    fun garde(): String = r("(function(cfg){$GARDE})(" + configGarde() + ");")
 
-    private const val GARDE = """(function(){
-if(window.__wod)return;window.__wod=1;
-var cfg=window.__wodCfg||{};var W=window.WillOfD;
+    /** Appel d'une commande du mode « Masquer un élément ». */
+    fun selection(commande: String): String = r("if(window.§X§P)window.§X§P.$commande")
+
+    private const val GARDE = """
+if(window.§X§)return;try{Object.defineProperty(window,'§X§',{value:1});}catch(e){window.§X§=1;}
+cfg=cfg||{};var W=window[§P§];var J=§J§;
+if(cfg.empreinte){try{
+var N=Navigator.prototype;
+function fixe(o,k,v){try{Object.defineProperty(o,k,{get:function(){return v;},configurable:true});}catch(e){}}
+fixe(N,'hardwareConcurrency',4);fixe(N,'deviceMemory',4);fixe(N,'connection',undefined);
+try{delete N.getBattery;}catch(e){}
+['RTCPeerConnection','webkitRTCPeerConnection','RTCDataChannel','RTCSessionDescription','RTCIceCandidate','RTCRtpSender','RTCRtpReceiver'].forEach(function(k){
+try{delete window[k];}catch(e){}try{if(window[k])window[k]=undefined;}catch(e){}});
+if(navigator.mediaDevices&&navigator.mediaDevices.enumerateDevices){navigator.mediaDevices.enumerateDevices=function(){return Promise.resolve([]);};}
+}catch(e){}}
 function base(h){h=(h||'').toLowerCase();var p=h.split('.');if(p.length<=2)return h;
 if(p[p.length-2].length<=3&&p[p.length-1].length==2)return p.slice(-3).join('.');return p.slice(-2).join('.');}
 var ici=base(location.hostname);
 function autre(u){try{var x=new URL(u,location.href);if(x.protocol!='http:'&&x.protocol!='https:')return true;return base(x.hostname)!=ici;}catch(e){return false;}}
-function sig(t,d){try{W&&W.signaler(t,String(d||''));}catch(e){}}
+function sig(t,d){try{W&&W.signaler(J,t,String(d||''));}catch(e){}}
 if(cfg.fenetres){var ouvrir=window.open;
 window.open=function(u){var s=u?String(u):'';if(s&&!autre(s)){return ouvrir.apply(window,arguments);}sig('fenetre',s);
 return {closed:true,close:function(){},focus:function(){},blur:function(){},postMessage:function(){},
@@ -49,13 +83,13 @@ if(navigator.requestMediaKeySystemAccess){var rq=navigator.requestMediaKeySystem
 navigator.requestMediaKeySystemAccess=function(k,c){sig('drm',k);return rq(k,c);};}
 function videos(){try{document.querySelectorAll('video,video source').forEach(function(v){
 var u=v.currentSrc||v.src||v.getAttribute('src')||v.getAttribute('data-src')||'';if(!u)return;
-if(u.indexOf('blob:')===0){if(!v.__wodB){v.__wodB=1;try{W&&W.media('','flux',location.href,document.title||'');}catch(e){}}return;}
-if(u.indexOf('data:')===0||v.__wodU===u)return;v.__wodU=u;
-try{W&&W.media(new URL(u,location.href).href,'element',location.href,document.title||'');}catch(e){}});}catch(e){}}
+if(u.indexOf('blob:')===0){if(!v.§X§B){v.§X§B=1;try{W&&W.media(J,'','flux',location.href,document.title||'');}catch(e){}}return;}
+if(u.indexOf('data:')===0||v.§X§U===u)return;v.§X§U=u;
+try{W&&W.media(J,new URL(u,location.href).href,'element',location.href,document.title||'');}catch(e){}});}catch(e){}}
 document.addEventListener('play',function(){setTimeout(videos,400);},true);
 document.addEventListener('loadedmetadata',function(){setTimeout(videos,400);},true);
 var tours=0;var iv=setInterval(function(){videos();if(++tours>40)clearInterval(iv);},3000);
-})();"""
+"""
 
     /** Liste les images de la page (planches d'un chapitre), dans l'ordre du document. */
     const val SCAN_PAGES = """(function(){
@@ -88,21 +122,23 @@ return 'ok';})()"""
 
     /** Récupère les images depuis la page elle-même (cookies et protections du site compris). */
     fun extraction(tache: String, urls: List<String>): String =
-        "(" + EXTRACTION + ")(" + JSONObject.quote(tache) + "," + JSONArray(urls).toString() + ");"
+        "(" + r(EXTRACTION) + ")(" + JSONObject.quote(tache) + "," + JSONArray(urls).toString() + ");"
 
-    private const val EXTRACTION = """function(job,urls){var W=window.WillOfD;var i=0;
+    private const val EXTRACTION = """function(job,urls){var W=window[§P§];var J=§J§;var i=0;
 function trouver(u){var l=document.images;for(var k=0;k<l.length;k++){if(l[k].currentSrc==u||l[k].src==u||l[k].getAttribute('data-src')==u)return l[k];}return null;}
 function toile(k,u){var img=trouver(u);if(img&&img.complete&&img.naturalWidth){try{var cv=document.createElement('canvas');cv.width=img.naturalWidth;cv.height=img.naturalHeight;
-cv.getContext('2d').drawImage(img,0,0);var d=cv.toDataURL('image/png');W.image(job,k,d.substring(d.indexOf(',')+1),'image/png');return;}catch(e){}}W.imageEchec(job,k);}
-function suivant(){if(i>=urls.length){W.extractionFinie(job);return;}var k=i++;var u=urls[k];
+cv.getContext('2d').drawImage(img,0,0);var d=cv.toDataURL('image/png');W.image(J,job,k,d.substring(d.indexOf(',')+1),'image/png');return;}catch(e){}}W.imageEchec(J,job,k);}
+function suivant(){if(i>=urls.length){W.extractionFinie(J,job);return;}var k=i++;var u=urls[k];
 fetch(u,{credentials:'include'}).then(function(r){if(!r.ok)throw 0;return r.blob();}).then(function(b){if(b.size<800||(b.type&&b.type.indexOf('text')===0))throw 0;
-var fr=new FileReader();fr.onload=function(){var s=String(fr.result);W.image(job,k,s.substring(s.indexOf(',')+1),b.type||'');suivant();};
+var fr=new FileReader();fr.onload=function(){var s=String(fr.result);W.image(J,job,k,s.substring(s.indexOf(',')+1),b.type||'');suivant();};
 fr.onerror=function(){toile(k,u);suivant();};fr.readAsDataURL(b);}).catch(function(){toile(k,u);suivant();});}
 suivant();}"""
 
     /** Mode « Masquer un élément » : on touche un élément, il est encadré, puis masqué sur tout le site. */
-    const val SELECTEUR = """(function(){
-if(window.__wodPick)return;window.__wodPick=true;
+    val SELECTEUR: String get() = r(SELECTEUR_BRUT)
+
+    private const val SELECTEUR_BRUT = """(function(){
+if(window.§X§Q)return;window.§X§Q=true;var W=window[§P§];var J=§J§;
 var box=document.createElement('div');
 box.style.cssText='position:absolute;z-index:2147483647;pointer-events:none;border:2px solid #E8B84A;background:rgba(232,184,74,.18);border-radius:3px;';
 document.documentElement.appendChild(box);var cur=null;
@@ -113,15 +149,15 @@ var p=e.tagName.toLowerCase();var cls=Array.prototype.filter.call(e.classList,fu
 if(cls.length)p+='.'+cls.map(esc).join('.');parts.unshift(p);e=e.parentElement;}return parts.join(' > ');}
 function show(el){cur=el;var r=el.getBoundingClientRect();box.style.left=(r.left+window.scrollX)+'px';box.style.top=(r.top+window.scrollY)+'px';
 box.style.width=r.width+'px';box.style.height=r.height+'px';var s=sel(el);var n=0;try{n=document.querySelectorAll(s).length;}catch(x){}
-window.WillOfD.choisi(s,(el.innerText||el.tagName).slice(0,80),n);}
-window.__wodPickH=function(e){e.preventDefault();e.stopPropagation();show(e.target);};
-document.addEventListener('click',window.__wodPickH,true);
-window.wodPick={parent:function(){if(cur&&cur.parentElement&&cur.parentElement!==document.body&&cur.parentElement!==document.documentElement)show(cur.parentElement);},
-stop:function(){document.removeEventListener('click',window.__wodPickH,true);box.remove();window.__wodPick=false;},
+W.choisi(J,s,(el.innerText||el.tagName).slice(0,80),n);}
+var H=function(e){e.preventDefault();e.stopPropagation();show(e.target);};
+document.addEventListener('click',H,true);
+window.§X§P={parent:function(){if(cur&&cur.parentElement&&cur.parentElement!==document.body&&cur.parentElement!==document.documentElement)show(cur.parentElement);},
+stop:function(){document.removeEventListener('click',H,true);box.remove();window.§X§Q=false;},
 hide:function(s){try{document.querySelectorAll(s).forEach(function(x){x.style.setProperty('display','none','important');});}catch(x){}}};
 })();"""
 
     fun cssMasquage(css: String): String =
-        "(function(){var s=document.getElementById('wod-cos');if(!s){s=document.createElement('style');s.id='wod-cos';" +
+        r("(function(){var s=document.getElementById('§X§c');if(!s){s=document.createElement('style');s.id='§X§c';") +
             "(document.head||document.documentElement).appendChild(s);}s.textContent=" + JSONObject.quote(css) + ";})();"
 }

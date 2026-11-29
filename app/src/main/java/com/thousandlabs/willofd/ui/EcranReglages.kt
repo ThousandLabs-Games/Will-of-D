@@ -15,6 +15,7 @@ import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Apps
+import androidx.compose.material.icons.outlined.PersonOff
 import androidx.compose.material.icons.outlined.Block
 import androidx.compose.material.icons.outlined.CleaningServices
 import androidx.compose.material.icons.outlined.DesktopWindows
@@ -101,7 +102,8 @@ fun EcranReglages(onRetour: () -> Unit, aller: (Destination) -> Unit) {
             LigneInterrupteur(Icons.Outlined.Layers, "Retirer les calques publicitaires invisibles", "Calques transparents posés sur les lecteurs pour détourner vos appuis", Reglages.antiCalques) { Reglages.antiCalques = it }
             LigneInterrupteur(Icons.Outlined.Apps, "Bloquer l'ouverture d'autres applications", "Liens « intent », boutiques d'applications", Reglages.bloquerApplis) { Reglages.bloquerApplis = it }
             LigneInterrupteur(Icons.Outlined.Policy, "Anti-pistage", "Signal « ne pas me pister », cookies tiers refusés, paramètres utm retirés", Reglages.antiPistage) { Reglages.antiPistage = it }
-            LigneInterrupteur(Icons.Outlined.Https, "Connexion sécurisée automatique (HTTPS)", null, Reglages.httpsSeulement) { Reglages.httpsSeulement = it }
+            LigneInterrupteur(Icons.Outlined.PersonOff, "Anti-empreinte", "Empêche les sites de reconnaître votre téléphone d'une visite à l'autre (WebRTC, batterie, matériel)", Reglages.antiEmpreinte) { Reglages.antiEmpreinte = it }
+            LigneInterrupteur(Icons.Outlined.Https, "HTTPS uniquement", "Les adresses sont passées en connexion chiffrée ; tout contenu non chiffré d'une page est refusé", Reglages.httpsSeulement) { Reglages.httpsSeulement = it }
             LigneInterrupteur(Icons.Outlined.Security, "Navigation sécurisée", "Alerte avant les sites dangereux connus (service Safe Browsing du système)", Reglages.navigationSure) { Reglages.navigationSure = it }
             LigneInterrupteur(Icons.Outlined.Refresh, "Mise à jour automatique des listes", "Une fois par semaine, depuis les sources officielles des listes", Reglages.majListesAuto) { Reglages.majListesAuto = it }
             LigneAction(
@@ -164,8 +166,8 @@ fun EcranReglages(onRetour: () -> Unit, aller: (Destination) -> Unit) {
                 if (on) definirCode = true else retirerCode = true
             }
             if (Verrou.actif) {
-                val delais = listOf("Seulement à l'ouverture de l'application", "Après 5 minutes d'absence", "Après 30 minutes d'absence")
-                LigneAction(Icons.Outlined.LockClock, "Quand verrouiller", delais[Reglages.verrouDelai.coerceIn(0, 2)] + " (jamais en quittant)") {
+                val delais = listOf("Seulement à l'ouverture de l'application", "Après 5 minutes d'absence", "Après 30 minutes d'absence", "Dès que vous quittez l'application")
+                LigneAction(Icons.Outlined.LockClock, "Quand verrouiller", delais[Reglages.verrouDelai.coerceIn(0, 3)]) {
                     choix = Choix("Quand verrouiller", delais, Reglages.verrouDelai) { Reglages.verrouDelai = it }
                 }
                 LigneInterrupteur(
@@ -176,7 +178,7 @@ fun EcranReglages(onRetour: () -> Unit, aller: (Destination) -> Unit) {
                     actif = Biometrie.disponible(contexte)
                 ) { Reglages.biometrie = it }
             }
-            LigneInterrupteur(Icons.Outlined.Screenshot, "Bloquer les captures d'écran", "Masque aussi l'aperçu dans les applications récentes", Reglages.capturesBloquees) {
+            LigneInterrupteur(Icons.Outlined.Screenshot, "Bloquer les captures d'écran", "Masque aussi l'aperçu dans les applications récentes (toujours masqué quand le verrouillage est activé)", Reglages.capturesBloquees) {
                 Reglages.capturesBloquees = it
                 (contexte as? MainActivity)?.appliquerCaptures()
             }
@@ -248,7 +250,7 @@ fun EcranReglages(onRetour: () -> Unit, aller: (Destination) -> Unit) {
                 onBiometrie = {},
                 onValider = { code ->
                     if (Verrou.verifier(code)) {
-                        Verrou.desactiver()
+                        Verrou.desactiver(); (Biometrie.activite(contexte) as? MainActivity)?.appliquerCaptures()
                         retirerCode = false
                     } else erreur = if (Verrou.attente() > 0) "Trop d'essais. Patientez un instant." else "Code incorrect."
                 }
@@ -259,12 +261,13 @@ fun EcranReglages(onRetour: () -> Unit, aller: (Destination) -> Unit) {
 
 @Composable
 private fun DialogueNouveauCode(onFini: () -> Unit) {
+    val contexte = LocalContext.current
     var premier by remember { mutableStateOf<String?>(null) }
     var erreur by remember { mutableStateOf<String?>(null) }
     Dialog(onDismissRequest = onFini, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         ClavierCode(
             titre = if (premier == null) "Choisissez un code" else "Confirmez le code",
-            sousTitre = "4 à 8 chiffres",
+            sousTitre = "4 à 12 chiffres (6 ou plus conseillé)",
             erreur = erreur,
             biometrie = false,
             onBiometrie = {},
@@ -274,7 +277,7 @@ private fun DialogueNouveauCode(onFini: () -> Unit) {
                     premier = code
                     erreur = null
                 } else if (p == code) {
-                    Verrou.definir(code)
+                    Verrou.definir(code); (Biometrie.activite(contexte) as? MainActivity)?.appliquerCaptures()
                     onFini()
                 } else {
                     premier = null

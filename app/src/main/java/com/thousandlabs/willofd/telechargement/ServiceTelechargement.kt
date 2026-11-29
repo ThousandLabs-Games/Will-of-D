@@ -15,6 +15,7 @@ import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
 import androidx.core.app.NotificationCompat
+import com.thousandlabs.willofd.securite.Verrou
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
@@ -59,6 +60,20 @@ object Notifications {
 
     fun idPour(t: Tache) = 7200 + (t.id.hashCode() and 0x7FFF)
 
+    /** Verrouillage actif : les notifications ne montrent jamais ce qui est téléchargé. */
+    private fun discret(): Boolean = Verrou.actif
+
+    /** Version affichée sur l'écran de verrouillage du téléphone : jamais de titre. */
+    private fun publique(context: Context, canal: String, texte: String) =
+        NotificationCompat.Builder(context, canal)
+            .setSmallIcon(R.drawable.ic_notif)
+            .setContentTitle("Will of D")
+            .setContentText(texte)
+            .build()
+
+    private fun NotificationCompat.Builder.protegee(context: Context, canal: String, texte: String) =
+        setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setPublicVersion(publique(context, canal, texte))
+
     fun resume(context: Context, enCours: Int, attente: Int) =
         NotificationCompat.Builder(context, CANAL_COURS)
             .setSmallIcon(R.drawable.ic_notif)
@@ -74,13 +89,15 @@ object Notifications {
             .setSilent(true)
             .setGroup("wod")
             .setGroupSummary(true)
+            .protegee(context, CANAL_COURS, "Téléchargements en cours")
             .setContentIntent(ouvrir(context))
             .build()
 
     fun progression(context: Context, t: Tache) =
         NotificationCompat.Builder(context, CANAL_COURS)
             .setSmallIcon(R.drawable.ic_notif)
-            .setContentTitle(t.titre)
+            .setContentTitle(if (discret()) "Téléchargement en cours" else t.titre)
+            .protegee(context, CANAL_COURS, "Téléchargement en cours")
             .setContentText(
                 listOfNotNull(
                     t.detail.takeIf { it.isNotBlank() },
@@ -101,8 +118,9 @@ object Notifications {
         val texte = (if (pages) "Chapitre" else "Vidéo") + " prêt pour Rio Poneglyph."
         val n = NotificationCompat.Builder(context, CANAL_FIN)
             .setSmallIcon(R.drawable.ic_notif)
-            .setContentTitle(titre)
+            .setContentTitle(if (discret()) "Téléchargement terminé" else titre)
             .setContentText(texte)
+            .protegee(context, CANAL_FIN, "Téléchargement terminé")
             .setAutoCancel(true)
             .setContentIntent(ouvrir(context))
             .build()
@@ -114,9 +132,10 @@ object Notifications {
         if (!autorisees(context)) return
         val n = NotificationCompat.Builder(context, CANAL_FIN)
             .setSmallIcon(R.drawable.ic_notif)
-            .setContentTitle("Échec : $titre")
+            .setContentTitle(if (discret()) "Échec d'un téléchargement" else "Échec : $titre")
             .setContentText(message)
             .setStyle(NotificationCompat.BigTextStyle().bigText(message))
+            .protegee(context, CANAL_FIN, "Échec d'un téléchargement")
             .setAutoCancel(true)
             .setContentIntent(ouvrir(context))
             .build()

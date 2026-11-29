@@ -82,6 +82,20 @@ private val GUIDE = listOf(
         )
     ),
     Rubrique(
+        Icons.Outlined.Security, "Sécurité et confidentialité",
+        listOf(
+            "HTTPS uniquement : les adresses passent en connexion chiffrée, et tout contenu non chiffré d'une page (image, script, vidéo) est refusé. Un certificat invalide bloque toujours la page.",
+            "Anti-empreinte : les sites ne peuvent plus reconnaître votre téléphone d'une visite à l'autre par son matériel, sa batterie ou WebRTC (qui peut révéler votre adresse IP). Désactivez-la seulement si un appel vidéo dans le navigateur ne fonctionne pas.",
+            "Anti-pistage : cookies tiers refusés, paramètres de pistage retirés des liens, signal « ne pas me pister » envoyé.",
+            "Onglets privés : ils ont leur propre espace, séparé des onglets normaux, effacé à la fermeture du dernier onglet privé, et même au lancement suivant si l'application a été fermée brutalement.",
+            "Historique, favoris, onglets ouverts et file de téléchargements sont chiffrés sur le téléphone avec une clé enfermée dans sa puce de sécurité.",
+            "Les fenêtres surgissantes sont examinées sans rien charger : le site visé ne reçoit aucune connexion tant que vous ne l'avez pas ouvert.",
+            "Will of D change à chaque lancement le nom de ses outils internes dans les pages : un site ne peut ni la reconnaître ni se faire passer pour elle.",
+            "Les téléchargements n'acceptent que des adresses web, jamais un fichier du téléphone ni le réseau local depuis un site public.",
+            "Pour aller plus loin : Paramètres du téléphone, Réseau, « DNS privé », puis saisissez dns.quad9.net. Vos recherches d'adresses sont alors chiffrées pour toutes les applications."
+        )
+    ),
+    Rubrique(
         Icons.Outlined.TouchApp, "Masquer un élément gênant",
         listOf(
             "Menu, puis « Masquer un élément », ou bouclier, puis « Masquer un élément ».",
@@ -141,9 +155,11 @@ private val GUIDE = listOf(
     Rubrique(
         Icons.Outlined.Lock, "Verrouillage (facultatif)",
         listOf(
-            "Réglages, puis « Verrouillage par code » : choisissez un code de 4 à 8 chiffres.",
-            "Choisissez quand verrouiller : seulement à l'ouverture, ou après 5 ou 30 minutes d'absence. Quitter l'application ne la verrouille jamais immédiatement.",
-            "L'empreinte peut remplacer le code.",
+            "Réglages, puis « Verrouillage par code » : choisissez un code de 4 à 12 chiffres (6 ou plus est conseillé).",
+            "Choisissez quand verrouiller : seulement à l'ouverture, après 5 ou 30 minutes d'absence, ou dès que vous quittez l'application.",
+            "L'empreinte peut remplacer le code (capteur de classe forte utilisé en priorité).",
+            "Après 5 codes faux, une attente croissante est imposée ; changer l'heure du téléphone ne la raccourcit pas. Le code ne peut être essayé que sur ce téléphone.",
+            "Tant que le verrouillage est actif, l'aperçu de Will of D est masqué dans les applications récentes et les notifications n'affichent jamais ce qui est téléchargé.",
             "Le verrouillage se désactive à tout moment, après saisie du code actuel."
         )
     ),
@@ -180,6 +196,22 @@ private val GUIDE = listOf(
 private class Version(val numero: String, val points: List<String>)
 
 private val NOUVEAUTES = listOf(
+    Version(
+        "1.1.0",
+        listOf(
+            "Page d'accueil : le raccourci Thousand Labs Games est retiré (le site reste accessible dans À propos).",
+            "Sécurité renforcée en profondeur : HTTPS uniquement, tout contenu non chiffré refusé dans les pages.",
+            "Nouvelle option Anti-empreinte : matériel, batterie et WebRTC masqués aux sites.",
+            "Historique, favoris, onglets et file de téléchargements chiffrés avec la clé matérielle du téléphone.",
+            "Outils internes renommés à chaque lancement et protégés par un jeton secret : aucun site ne peut reconnaître ou imiter Will of D.",
+            "Fenêtres surgissantes examinées sans aucune connexion au site visé ; onglets privés vraiment séparés, effacés même après une fermeture brutale.",
+            "Verrouillage : code de 4 à 12 chiffres lié à la puce de sécurité, attente impossible à contourner en changeant l'heure, option « dès que vous quittez », aperçu masqué dans les applications récentes, notifications discrètes, protection contre les superpositions.",
+            "Téléchargements limités aux adresses web, réseau local refusé depuis un site public, tailles plafonnées.",
+            "Mises à jour : seul un fichier du dépôt officiel, dont la signature est confirmée, peut être installé.",
+            "Échange avec Rio Poneglyph : signature de Rio Poneglyph contrôlée à chaque accès.",
+            "Listes de blocage : connexion chiffrée obligatoire, contenu vérifié avant d'être appliqué."
+        )
+    ),
     Version(
         "1.0.1",
         listOf(

@@ -19,12 +19,13 @@ Les mises à jour suivantes se font depuis l'application : Réglages → Mises �
 | Domaine | Contenu |
 |---|---|
 | Navigation | Onglets, onglets privés, favoris, historique, mode téléphone / ordinateur, recherche dans la page, masquage d'éléments |
-| Protection | Publicités et pisteurs (EasyList, EasyPrivacy, Peter Lowe, liste intégrée), redirections non sollicitées, fenêtres surgissantes, calques invisibles, ouverture d'autres applications, HTTPS automatique, anti-pistage |
+| Protection | Publicités et pisteurs (EasyList, EasyPrivacy, Peter Lowe, liste intégrée), redirections non sollicitées, fenêtres surgissantes examinées sans connexion, calques invisibles, ouverture d'autres applications, HTTPS uniquement (contenu non chiffré refusé), anti-pistage, anti-empreinte (matériel, batterie, WebRTC) |
+| Confidentialité | Historique, favoris, onglets et file chiffrés (AES-256-GCM, clé dans le Keystore matériel), onglets privés isolés et purgés, pont interne au nom aléatoire protégé par jeton, débogage des pages désactivé |
 | Téléchargement | Vidéos (liens directs, flux HLS chiffrés AES-128 compris), chapitres complets au format Rio Poneglyph, continuité des suites |
 | Repli progressif | Téléchargement classique, récupération depuis la page, déblocage ciblé, puis constat clair |
 | File | En série ou jusqu'à 4 en parallèle, notifications de progression, reprise après interruption |
 | Rio Poneglyph | Zone privée invisible, échange local à sens unique réservé à la même signature, liste synchronisée |
-| Sécurité | Verrouillage facultatif par code ou empreinte, jamais au simple fait de quitter |
+| Sécurité | Verrouillage facultatif par code (4 à 12 chiffres, empreinte liée au Keystore matériel) ou empreinte de classe forte, attente anti-essais insensible à l'heure, aperçu masqué dans les récents, notifications discrètes ; mises à jour limitées au dépôt officiel avec signature confirmée |
 
 ## Échange avec Rio Poneglyph
 

@@ -42,6 +42,12 @@ object Bloqueur {
     val updating: StateFlow<Boolean> = _updating.asStateFlow()
 
     @Volatile private var enAttente = 0
+    private const val MAX_LISTE = 25L * 1024 * 1024
+
+    /** Sélecteur de masquage sûr : il ne peut ni sortir de sa règle CSS ni charger quoi que ce soit. */
+    fun selecteurSur(sel: String): Boolean =
+        sel.isNotBlank() && sel.length <= 500 && !sel.contains('{') && !sel.contains('}') && !sel.contains('@') &&
+            !sel.contains("url(", ignoreCase = true) && !sel.contains("</")
 
     val LISTS = linkedMapOf(
         "easylist" to "https://easylist.to/easylist/easylist.txt",
@@ -70,14 +76,36 @@ object Bloqueur {
             var ok = 0
             for ((name, url) in LISTS) {
                 runCatching {
-                    val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+                    // Connexion chiffrée obligatoire ; taille plafonnée pour qu'une liste corrompue ne sature pas le téléphone.
+                    val conn = (URL(url).openConnection() as javax.net.ssl.HttpsURLConnection).apply {
                         connectTimeout = 15000; readTimeout = 60000
-                        setRequestProperty("User-Agent", "WillOfD")
+                        instanceFollowRedirects = true
+                        setRequestProperty("User-Agent", "Mozilla/5.0")
                     }
                     try {
-                        if (conn.responseCode == 200) {
-                            val text = conn.inputStream.bufferedReader().readText()
-                            if (text.length > 1000) { File(dir, "$name.txt").writeText(text); ok++ }
+                        if (conn.responseCode == 200 && conn.url.protocol == "https" && conn.contentLengthLong <= MAX_LISTE) {
+                            val octets = conn.inputStream.use { entree ->
+                                val sortie = java.io.ByteArrayOutputStream()
+                                val tampon = ByteArray(64 * 1024)
+                                var total = 0L
+                                while (true) {
+                                    val n = entree.read(tampon)
+                                    if (n < 0) break
+                                    total += n
+                                    if (total > MAX_LISTE) throw java.io.IOException("liste trop volumineuse")
+                                    sortie.write(tampon, 0, n)
+                                }
+                                sortie.toByteArray()
+                            }
+                            val text = String(octets, Charsets.UTF_8)
+                            // Une vraie liste de filtres, pas une page d'erreur ou de portail Wi-Fi.
+                            val entete = text.removePrefix("\uFEFF").trimStart().take(400)
+                            val ressemble = entete.startsWith("[Adblock") || entete.startsWith("!") || entete.startsWith("||")
+                            if (text.length > 1000 && ressemble && !entete.contains("<html", ignoreCase = true)) {
+                                val tmp = File(dir, "$name.tmp")
+                                tmp.writeText(text)
+                                if (tmp.renameTo(File(dir, "$name.txt"))) ok++
+                            }
                         }
                     } finally { conn.disconnect() }
                 }
@@ -321,6 +349,7 @@ object Bloqueur {
             cosmeticExceptions.entries.filter { h == it.key || h.endsWith(".${it.key}") }.forEach { selectors -= it.value }
         }
         selectors += UserHiding.selectors(h)
+        selectors.retainAll { selecteurSur(it) }
         if (selectors.isEmpty()) return ""
         return selectors.chunked(400).joinToString("\n") { chunk -> chunk.joinToString(",\n") + " { display: none !important; }" }
     }

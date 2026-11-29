@@ -1,5 +1,6 @@
 package com.thousandlabs.willofd.telechargement
 
+import com.thousandlabs.willofd.securite.Coffre
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
@@ -58,7 +59,7 @@ object Telechargeur {
     }
 
     private fun lire(): List<Tache> = runCatching {
-        val a = JSONArray(fichierFile.readText())
+        val a = JSONArray(Coffre.dechiffrer(fichierFile.readText()))
         List(a.length()) { Tache.depuisJson(a.getJSONObject(it)) }
     }.getOrDefault(emptyList())
 
@@ -67,7 +68,7 @@ object Telechargeur {
         _taches.value.forEach { a.put(it.versJson()) }
         runCatching {
             val tmp = File(fichierFile.path + ".tmp")
-            tmp.writeText(a.toString())
+            tmp.writeText(Coffre.chiffrer(a.toString()))
             tmp.renameTo(fichierFile)
         }
     }

@@ -135,14 +135,14 @@ object Navigateur {
     fun restaurer() {
         if (restaure) return
         restaure = true
-        Reglages.liste("onglets").forEach { onglets.add(Onglet(prochainId++, it)) }
+        Reglages.listeChiffree("onglets").forEach { onglets.add(Onglet(prochainId++, it)) }
         if (onglets.isEmpty()) onglets.add(Onglet(prochainId++, ""))
         courant = Reglages.entier("onglet_courant", 0).coerceIn(0, onglets.lastIndex)
     }
 
     fun enregistrer() {
         val gardes = onglets.filter { !it.prive }
-        Reglages.ecrireListe("onglets", gardes.map { it.url })
+        Reglages.ecrireListeChiffree("onglets", gardes.map { it.url })
         Reglages.ecrire("onglet_courant", gardes.indexOf(onglets.getOrNull(courant)).coerceAtLeast(0))
     }
 
@@ -182,6 +182,15 @@ object Navigateur {
         courant = 0
         if (prive) oublierPrive()
         enregistrer()
+    }
+
+    @Volatile private var privePurge = false
+
+    /** Au premier onglet ouvert : un profil privé resté d'une fermeture brutale est effacé. */
+    private fun purgerPriveAuDemarrage() {
+        if (privePurge) return
+        privePurge = true
+        oublierPrive()
     }
 
     private fun oublierPrive() {
@@ -297,11 +306,11 @@ object Navigateur {
     fun arreterSelection() {
         selection = false
         choix = null
-        onglet.vue?.evaluateJavascript("if(window.wodPick)wodPick.stop()", null)
+        onglet.vue?.evaluateJavascript(Scripts.selection("stop()"), null)
     }
 
     fun elargirSelection() {
-        onglet.vue?.evaluateJavascript("if(window.wodPick)wodPick.parent()", null)
+        onglet.vue?.evaluateJavascript(Scripts.selection("parent()"), null)
     }
 
     fun masquerChoix() {
@@ -312,7 +321,7 @@ object Navigateur {
         }
         val hote = Bloqueur.host(onglet.url) ?: return
         Bloqueur.UserHiding.add(hote, c.first)
-        onglet.vue?.evaluateJavascript("if(window.wodPick)wodPick.hide(" + JSONObject.quote(c.first) + ")", null)
+        onglet.vue?.evaluateJavascript(Scripts.selection("hide(" + JSONObject.quote(c.first) + ")"), null)
         choix = null
         signaler("Élément masqué sur tout le site.")
     }
@@ -396,10 +405,17 @@ object Navigateur {
         }
     }
 
-    /** Pont avec les pages : signalements uniquement. */
+    /**
+     * Pont avec les pages : signalements uniquement. Chaque appel doit présenter le jeton secret de la session ;
+     * un appel sans jeton (site qui tenterait de se faire passer pour Will of D) est ignoré.
+     */
     private class Pont(private val o: Onglet) {
+        private fun valide(jeton: String?): Boolean =
+            jeton != null && java.security.MessageDigest.isEqual(jeton.toByteArray(), Scripts.jeton.toByteArray())
+
         @JavascriptInterface
-        fun signaler(type: String, detail: String) {
+        fun signaler(jeton: String?, type: String, detail: String) {
+            if (!valide(jeton)) return
             when (type) {
                 "fenetre" -> {
                     o.compteur.incrementAndGet()
@@ -415,37 +431,42 @@ object Navigateur {
         }
 
         @JavascriptInterface
-        fun media(url: String, type: String, origine: String, titre: String) {
+        fun media(jeton: String?, url: String, type: String, origine: String, titre: String) {
+            if (!valide(jeton)) return
             if (type == "flux" || url.isBlank()) {
                 Navigateur.principal.post { o.fluxLecteur = true }
                 return
             }
+            if (!url.startsWith("https://") && !url.startsWith("http://")) return
             val genre = Detection.classer(url) ?: GenreMedia.DIRECT
             Navigateur.ajouterMedia(o, MediaDetecte(url, genre, origine, "", titre.ifBlank { o.titre }))
         }
 
         @JavascriptInterface
-        fun choisi(selecteur: String, texte: String, nombre: Int) {
+        fun choisi(jeton: String?, selecteur: String, texte: String, nombre: Int) {
+            if (!valide(jeton) || selecteur.length > 500 || selecteur.contains('{') || selecteur.contains('}')) return
             Navigateur.principal.post { if (o === Navigateur.onglet) Navigateur.choix = Triple(selecteur, texte, nombre) }
         }
 
         @JavascriptInterface
-        fun image(tache: String, index: Int, base64: String, mime: String) {
+        fun image(jeton: String?, tache: String, index: Int, base64: String, mime: String) {
+            if (!valide(jeton)) return
             val r = Navigateur.recepteur(tache) ?: return
             val octets = runCatching { android.util.Base64.decode(base64, android.util.Base64.DEFAULT) }.getOrNull()
             if (octets == null || octets.isEmpty()) r.echec(index) else r.image(index, octets, mime)
         }
 
         @JavascriptInterface
-        fun imageEchec(tache: String, index: Int) { Navigateur.recepteur(tache)?.echec(index) }
+        fun imageEchec(jeton: String?, tache: String, index: Int) { if (valide(jeton)) Navigateur.recepteur(tache)?.echec(index) }
 
         @JavascriptInterface
-        fun extractionFinie(tache: String) { Navigateur.recepteur(tache)?.fini() }
+        fun extractionFinie(jeton: String?, tache: String) { if (valide(jeton)) Navigateur.recepteur(tache)?.fini() }
     }
 
     @SuppressLint("SetJavaScriptEnabled")
     fun vue(o: Onglet, context: Context): WebView {
         o.vue?.let { return it }
+        purgerPriveAuDemarrage()
         val w = WebView(context)
         if (o.prive) runCatching {
             if (WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) {
@@ -454,7 +475,7 @@ object Navigateur {
             }
         }
         Confidentialite.configurer(w, o.prive, o.ordinateur)
-        w.addJavascriptInterface(Pont(o), "WillOfD")
+        w.addJavascriptInterface(Pont(o), Scripts.pont)
         rafraichirScript(o, w)
 
         w.setDownloadListener { url, _, disposition, mime, taille ->
@@ -488,6 +509,10 @@ object Navigateur {
 
             override fun onHideCustomView() { pleinEcran = null }
 
+            override fun onGeolocationPermissionsShowPrompt(origin: String?, callback: android.webkit.GeolocationPermissions.Callback?) {
+                callback?.invoke(origin, false, false)
+            }
+
             override fun onPermissionRequest(request: PermissionRequest) {
                 if (request.resources.contains(PermissionRequest.RESOURCE_PROTECTED_MEDIA_ID)) principal.post { o.drm = true }
                 request.deny()
@@ -495,11 +520,18 @@ object Navigateur {
 
             override fun onCreateWindow(view: WebView, isDialog: Boolean, isUserGesture: Boolean, resultMsg: Message): Boolean {
                 val transport = resultMsg.obj as? WebView.WebViewTransport ?: return false
+                // Fenêtre d'essai sans JavaScript, sans cookies du profil normal et sans aucun accès au réseau :
+                // l'adresse demandée est lue avant le moindre échange avec le site.
                 val temporaire = WebView(view.context)
-                var decide = false
+                if (o.prive) runCatching {
+                    if (WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) WebViewCompat.setProfile(temporaire, PROFIL_PRIVE)
+                }
+                temporaire.settings.javaScriptEnabled = false
+                temporaire.settings.allowFileAccess = false
+                temporaire.settings.allowContentAccess = false
+                val decide = java.util.concurrent.atomic.AtomicBoolean(false)
                 fun decider(cible: String?) {
-                    if (decide) return
-                    decide = true
+                    if (!decide.compareAndSet(false, true)) return
                     principal.post { runCatching { temporaire.stopLoading(); temporaire.destroy() } }
                     val url = cible ?: return
                     if (!url.startsWith("http")) {
@@ -530,10 +562,14 @@ object Navigateur {
                     override fun onPageStarted(v: WebView, u: String?, f: Bitmap?) {
                         if (u != null && u != "about:blank") decider(u)
                     }
+                    override fun shouldInterceptRequest(v: WebView, r: WebResourceRequest): WebResourceResponse {
+                        if (r.isForMainFrame) decider(r.url.toString())
+                        return Bloqueur.emptyResponse()
+                    }
                 }
                 transport.webView = temporaire
                 resultMsg.sendToTarget()
-                principal.postDelayed({ if (!decide) decider(null) }, 4000)
+                principal.postDelayed({ if (!decide.get()) decider(null) }, 4000)
                 return true
             }
         }
@@ -590,6 +626,11 @@ object Navigateur {
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
                 if (request.isForMainFrame) return null
                 val u = request.url.toString()
+                // HTTPS uniquement : aucun élément non chiffré n'est chargé, même dans les cadres.
+                if (Reglages.httpsSeulement && u.startsWith("http://") && !Confidentialite.estLocal(request.url.host)) {
+                    o.compteur.incrementAndGet()
+                    return Bloqueur.emptyResponse()
+                }
                 Detection.classer(u)?.let { genre ->
                     val referer = request.requestHeaders["Referer"] ?: request.requestHeaders["referer"] ?: o.pageUrl ?: ""
                     val origine = request.requestHeaders["Origin"] ?: request.requestHeaders["origin"] ?: ""

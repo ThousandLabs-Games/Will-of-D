@@ -4,6 +4,7 @@ import android.content.Context
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import com.thousandlabs.willofd.securite.Coffre
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -25,16 +26,27 @@ object Carnet {
         _favoris.value = lire("favoris.json")
         _historique.value = lire("historique.json")
         if (_favoris.value.isEmpty() && !File(dossier, "favoris.json").exists()) {
-            _favoris.value = listOf(
-                Lien("Thousand Labs Games", "https://thousandlabs-games.github.io"),
-                Lien("DuckDuckGo", "https://duckduckgo.com")
-            )
+            _favoris.value = listOf(Lien("DuckDuckGo", "https://duckduckgo.com"))
             ecrire("favoris.json", _favoris.value)
+        }
+        // 1.1.0 : le raccourci Thousand Labs Games n'est plus proposé sur la page d'accueil.
+        if (!Reglages.bool("favori_tlg_retire", false)) {
+            val sans = _favoris.value.filterNot { it.url.trimEnd('/').equals("https://thousandlabs-games.github.io", ignoreCase = true) }
+            if (sans.size != _favoris.value.size) {
+                _favoris.value = sans
+                ecrire("favoris.json", sans)
+            }
+            Reglages.ecrire("favori_tlg_retire", true)
+        }
+        // Anciennes versions : fichiers en clair, réécrits chiffrés.
+        listOf("favoris.json" to _favoris.value, "historique.json" to _historique.value).forEach { (nom, l) ->
+            val f = File(dossier, nom)
+            if (f.exists() && runCatching { !Coffre.estChiffre(f.readText()) }.getOrDefault(false)) ecrire(nom, l)
         }
     }
 
     private fun lire(nom: String): List<Lien> = runCatching {
-        val a = JSONArray(File(dossier, nom).readText())
+        val a = JSONArray(Coffre.dechiffrer(File(dossier, nom).readText()))
         List(a.length()) { i ->
             val o = a.getJSONObject(i)
             Lien(o.optString("t"), o.optString("u"), o.optLong("d"))
@@ -46,7 +58,9 @@ object Carnet {
         l.forEach { a.put(JSONObject().put("t", it.titre).put("u", it.url).put("d", it.date)) }
         val f = File(dossier, nom)
         val tmp = File(dossier, "$nom.tmp")
-        tmp.writeText(a.toString())
+        // Chiffré avec la clé matérielle du téléphone ; en cas d'échec, rien n'est écrit en clair.
+        val contenu = runCatching { Coffre.chiffrer(a.toString()) }.getOrNull() ?: return
+        tmp.writeText(contenu)
         if (!tmp.renameTo(f)) { f.delete(); tmp.renameTo(f) }
     }
 

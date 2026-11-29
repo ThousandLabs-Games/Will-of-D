@@ -2,6 +2,7 @@ package com.thousandlabs.willofd
 
 import android.content.Intent
 import android.graphics.Color
+import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.SystemBarStyle
@@ -12,6 +13,7 @@ import androidx.fragment.app.FragmentActivity
 import com.thousandlabs.willofd.donnees.Reglages
 import com.thousandlabs.willofd.navigateur.Navigateur
 import com.thousandlabs.willofd.protection.Confidentialite
+import com.thousandlabs.willofd.securite.Verrou
 import com.thousandlabs.willofd.ui.Racine
 import com.thousandlabs.willofd.ui.theme.ThemeWill
 
@@ -46,6 +48,13 @@ class MainActivity : FragmentActivity() {
     fun appliquerCaptures() {
         if (Reglages.capturesBloquees) window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
         else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        // Verrouillage actif : l'aperçu de la page n'apparaît jamais dans les applications récentes.
+        if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(!(Reglages.capturesBloquees || Verrou.actif))
+    }
+
+    override fun onResume() {
+        super.onResume()
+        appliquerCaptures()
     }
 
     override fun onNewIntent(intent: Intent) {

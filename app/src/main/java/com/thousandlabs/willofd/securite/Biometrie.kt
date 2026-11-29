@@ -9,10 +9,18 @@ import androidx.fragment.app.FragmentActivity
 
 object Biometrie {
 
-    private const val AUTORISES = BiometricManager.Authenticators.BIOMETRIC_WEAK
+    private const val FORTE = BiometricManager.Authenticators.BIOMETRIC_STRONG
+    private const val FAIBLE = BiometricManager.Authenticators.BIOMETRIC_WEAK
+
+    /**
+     * Capteur de classe forte (empreinte certifiée) utilisé en priorité ; la classe faible n'est acceptée
+     * que si le téléphone n'en propose pas d'autre.
+     */
+    private fun niveau(context: Context): Int =
+        if (BiometricManager.from(context).canAuthenticate(FORTE) == BiometricManager.BIOMETRIC_SUCCESS) FORTE else FAIBLE
 
     fun disponible(context: Context): Boolean =
-        BiometricManager.from(context).canAuthenticate(AUTORISES) == BiometricManager.BIOMETRIC_SUCCESS
+        BiometricManager.from(context).canAuthenticate(niveau(context)) == BiometricManager.BIOMETRIC_SUCCESS
 
     fun activite(context: Context): FragmentActivity? {
         var c: Context? = context
@@ -54,7 +62,8 @@ object Biometrie {
             .setTitle(titre)
             .setSubtitle(sousTitre)
             .setNegativeButtonText("Utiliser le code")
-            .setAllowedAuthenticators(AUTORISES)
+            .setAllowedAuthenticators(niveau(activite))
+            .setConfirmationRequired(false)
             .build()
         invite.authenticate(infos)
     }
