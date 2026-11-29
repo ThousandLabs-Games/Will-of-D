@@ -2,6 +2,7 @@
 
 Corrections issues d'un test d'intrusion complet :
 
+- Clavier incognito dans les onglets privés : le clavier n'apprend ni ne retient rien de ce qui est tapé, dans la barre d'adresse comme dans les formulaires des sites.
 - Barre d'adresse : elle n'affiche une adresse qu'une fois la page réellement chargée ; un site piégé ne peut plus faire croire qu'il est un autre site.
 - Boîtes de dialogue des sites limitées à 3 par page : fini les pièges en boucle, et une page ne peut plus empêcher de la quitter.
 - Bloqueur étendu aux scripts d'arrière-plan des sites (service workers) et aux connexions WebSocket vers les pisteurs.

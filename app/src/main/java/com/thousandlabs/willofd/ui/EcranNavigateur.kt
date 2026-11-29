@@ -123,6 +123,12 @@ import kotlinx.coroutines.delay
 /** Écran principal : navigateur à onglets, barre d'adresse inspirée d'Aloha, outils de protection. */
 @Composable
 fun EcranNavigateur(aller: (Destination) -> Unit) {
+    // Onglet privé : le clavier n'apprend rien de ce qui est tapé (barre d'adresse, recherche, titres).
+    ClavierPrive(actif = Navigateur.onglet.prive) { ContenuNavigateur(aller) }
+}
+
+@Composable
+private fun ContenuNavigateur(aller: (Destination) -> Unit) {
     val o = Navigateur.onglet
     var edition by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }

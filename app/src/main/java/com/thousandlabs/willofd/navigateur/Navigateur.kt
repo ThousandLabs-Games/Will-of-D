@@ -103,6 +103,19 @@ interface RecepteurExtraction {
     fun fini()
 }
 
+/**
+ * Moteur de page. Dans un onglet privé, les champs des sites (formulaires, recherches) demandent eux aussi
+ * au clavier de ne rien apprendre ni retenir.
+ */
+@SuppressLint("ViewConstructor")
+class VueWeb(context: Context, private val prive: Boolean) : WebView(context) {
+    override fun onCreateInputConnection(outAttrs: android.view.inputmethod.EditorInfo): android.view.inputmethod.InputConnection? {
+        val ic = super.onCreateInputConnection(outAttrs)
+        if (prive) outAttrs.imeOptions = outAttrs.imeOptions or androidx.core.view.inputmethod.EditorInfoCompat.IME_FLAG_NO_PERSONALIZED_LEARNING
+        return ic
+    }
+}
+
 object Navigateur {
     val onglets = mutableStateListOf<Onglet>()
     var courant by mutableIntStateOf(0)
@@ -533,7 +546,7 @@ object Navigateur {
     fun vue(o: Onglet, context: Context): WebView {
         o.vue?.let { return it }
         purgerPriveAuDemarrage()
-        val w = WebView(context)
+        val w = VueWeb(context, o.prive)
         if (o.prive) runCatching {
             if (WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) {
                 val profil = ProfileStore.getInstance().getOrCreateProfile(PROFIL_PRIVE)

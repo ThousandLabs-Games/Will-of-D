@@ -87,7 +87,7 @@ private val GUIDE = listOf(
             "HTTPS uniquement : les adresses passent en connexion chiffrée, et tout contenu non chiffré d'une page (image, script, vidéo) est refusé. Un certificat invalide bloque toujours la page.",
             "Anti-empreinte : les sites ne peuvent plus reconnaître votre téléphone d'une visite à l'autre par son matériel, sa batterie ou WebRTC (qui peut révéler votre adresse IP). Désactivez-la seulement si un appel vidéo dans le navigateur ne fonctionne pas.",
             "Anti-pistage : cookies tiers refusés, paramètres de pistage retirés des liens, signal « ne pas me pister » envoyé.",
-            "Onglets privés : ils ont leur propre espace, séparé des onglets normaux, effacé à la fermeture du dernier onglet privé, et même au lancement suivant si l'application a été fermée brutalement.",
+            "Onglets privés : ils ont leur propre espace, séparé des onglets normaux, effacé à la fermeture du dernier onglet privé, et même au lancement suivant si l'application a été fermée brutalement. Le clavier n'y apprend ni ne retient rien de ce que vous tapez.",
             "Historique, favoris, onglets ouverts et file de téléchargements sont chiffrés sur le téléphone avec une clé enfermée dans sa puce de sécurité.",
             "Les fenêtres surgissantes sont examinées sans rien charger : le site visé ne reçoit aucune connexion tant que vous ne l'avez pas ouvert.",
             "Will of D change à chaque lancement le nom de ses outils internes dans les pages, et se présente comme Chrome : un site ne peut ni la reconnaître ni se faire passer pour elle.",
@@ -201,6 +201,7 @@ private val NOUVEAUTES = listOf(
     Version(
         "1.1.2",
         listOf(
+            "Clavier incognito dans les onglets privés : le clavier n'apprend ni ne retient rien de ce qui est tapé, dans la barre d'adresse comme dans les formulaires des sites.",
             "Barre d'adresse : elle n'affiche une adresse qu'une fois la page réellement chargée ; un site piégé ne peut plus faire croire qu'il est un autre site.",
             "Boîtes de dialogue des sites limitées à 3 par page : fini les pièges en boucle, et une page ne peut plus empêcher de la quitter.",
             "Bloqueur étendu aux scripts d'arrière-plan des sites (service workers) et aux connexions WebSocket vers les pisteurs.",
