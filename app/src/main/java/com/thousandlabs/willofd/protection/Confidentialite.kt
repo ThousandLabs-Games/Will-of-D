@@ -8,6 +8,7 @@ import android.webkit.WebSettings
 import android.webkit.WebStorage
 import android.webkit.WebView
 import android.webkit.WebViewDatabase
+import androidx.webkit.UserAgentMetadata
 import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewFeature
 import com.thousandlabs.willofd.donnees.Reglages
@@ -69,6 +70,25 @@ object Confidentialite {
         // N'annonce pas aux sites qu'il s'agit d'une application (en-tête X-Requested-With).
         if (WebViewFeature.isFeatureSupported(WebViewFeature.REQUESTED_WITH_HEADER_ALLOW_LIST)) {
             runCatching { WebSettingsCompat.setRequestedWithHeaderOriginAllowList(web.settings, emptySet()) }
+        }
+        // Indices du navigateur (Client Hints) : présentés comme Chrome, et non comme « Android WebView ».
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.USER_AGENT_METADATA)) {
+            runCatching {
+                val actuel = WebSettingsCompat.getUserAgentMetadata(web.settings)
+                val marques = actuel.brandVersionList.map { b ->
+                    if (b.brand.contains("WebView", ignoreCase = true)) {
+                        UserAgentMetadata.BrandVersion.Builder()
+                            .setBrand("Google Chrome")
+                            .setMajorVersion(b.majorVersion)
+                            .setFullVersion(b.fullVersion)
+                            .build()
+                    } else b
+                }
+                WebSettingsCompat.setUserAgentMetadata(
+                    web.settings,
+                    UserAgentMetadata.Builder(actuel).setBrandVersionList(marques).build()
+                )
+            }
         }
         // Aucune mesure publicitaire « Attribution Reporting » transmise par le moteur.
         if (WebViewFeature.isFeatureSupported(WebViewFeature.ATTRIBUTION_REGISTRATION_BEHAVIOR)) {
