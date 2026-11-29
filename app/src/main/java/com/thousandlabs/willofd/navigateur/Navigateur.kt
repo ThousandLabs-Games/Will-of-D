@@ -230,15 +230,30 @@ object Navigateur {
         }
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.SERVICE_WORKER_SHOULD_INTERCEPT_REQUEST)) return
         sw.setServiceWorkerClient(object : androidx.webkit.ServiceWorkerClientCompat() {
-            override fun shouldInterceptRequest(request: WebResourceRequest): WebResourceResponse? {
-                val u = request.url.toString()
-                if (Reglages.httpsSeulement && u.startsWith("http://") && !Confidentialite.estLocal(request.url.host)) {
-                    return Bloqueur.emptyResponse()
-                }
-                val page = request.requestHeaders["Referer"] ?: request.requestHeaders["referer"]
-                return if (Bloqueur.shouldBlock(u, page)) Bloqueur.emptyResponse() else null
-            }
+            override fun shouldInterceptRequest(request: WebResourceRequest): WebResourceResponse? = filtrerServiceWorker(request)
         })
+    }
+
+    /** Même contrôle pour l'espace privé, dont le moteur fournit sa propre version de l'outil. */
+    private fun proteger(sw: android.webkit.ServiceWorkerController) {
+        runCatching {
+            sw.serviceWorkerWebSettings.apply {
+                allowFileAccess = false
+                allowContentAccess = false
+            }
+        }
+        sw.setServiceWorkerClient(object : android.webkit.ServiceWorkerClient() {
+            override fun shouldInterceptRequest(request: WebResourceRequest): WebResourceResponse? = filtrerServiceWorker(request)
+        })
+    }
+
+    private fun filtrerServiceWorker(request: WebResourceRequest): WebResourceResponse? {
+        val u = request.url.toString()
+        if (Reglages.httpsSeulement && u.startsWith("http://") && !Confidentialite.estLocal(request.url.host)) {
+            return Bloqueur.emptyResponse()
+        }
+        val page = request.requestHeaders["Referer"] ?: request.requestHeaders["referer"]
+        return if (Bloqueur.shouldBlock(u, page)) Bloqueur.emptyResponse() else null
     }
 
     private fun oublierPrive() {
