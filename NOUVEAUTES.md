@@ -1,3 +1,7 @@
+## Will of D 1.1.1
+
+- Anti-détection : le navigateur se présente aux sites comme Chrome, y compris dans les indices techniques (Client Hints), et non plus comme un moteur intégré à une application.
+
 ## Will of D 1.1.0
 
 - Page d'accueil : le raccourci Thousand Labs Games est retiré (le site reste accessible dans À propos).

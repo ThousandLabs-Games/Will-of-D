@@ -90,7 +90,7 @@ private val GUIDE = listOf(
             "Onglets privés : ils ont leur propre espace, séparé des onglets normaux, effacé à la fermeture du dernier onglet privé, et même au lancement suivant si l'application a été fermée brutalement.",
             "Historique, favoris, onglets ouverts et file de téléchargements sont chiffrés sur le téléphone avec une clé enfermée dans sa puce de sécurité.",
             "Les fenêtres surgissantes sont examinées sans rien charger : le site visé ne reçoit aucune connexion tant que vous ne l'avez pas ouvert.",
-            "Will of D change à chaque lancement le nom de ses outils internes dans les pages : un site ne peut ni la reconnaître ni se faire passer pour elle.",
+            "Will of D change à chaque lancement le nom de ses outils internes dans les pages, et se présente comme Chrome : un site ne peut ni la reconnaître ni se faire passer pour elle.",
             "Les téléchargements n'acceptent que des adresses web, jamais un fichier du téléphone ni le réseau local depuis un site public.",
             "Pour aller plus loin : Paramètres du téléphone, Réseau, « DNS privé », puis saisissez dns.quad9.net. Vos recherches d'adresses sont alors chiffrées pour toutes les applications."
         )
@@ -196,6 +196,12 @@ private val GUIDE = listOf(
 private class Version(val numero: String, val points: List<String>)
 
 private val NOUVEAUTES = listOf(
+    Version(
+        "1.1.1",
+        listOf(
+            "Anti-détection : le navigateur se présente aux sites comme Chrome, y compris dans les indices techniques (Client Hints), et non plus comme un moteur intégré à une application."
+        )
+    ),
     Version(
         "1.1.0",
         listOf(
