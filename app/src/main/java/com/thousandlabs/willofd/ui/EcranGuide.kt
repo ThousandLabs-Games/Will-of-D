@@ -156,7 +156,7 @@ private val GUIDE = listOf(
         Icons.Outlined.Download, "Envoyer vers Rio Poneglyph",
         listOf(
             "Les téléchargements terminés restent dans la zone privée de Will of D, invisibles pour la Galerie et Google Files.",
-            "Dans Rio Poneglyph : Importer, puis « Depuis Will of D ». Choisissez les éléments, puis Récupérer.",
+            "Dans Rio Poneglyph : Importer, puis « Depuis Will of D ». Choisissez les éléments et leur dossier de destination (sous-dossiers compris), puis Récupérer.",
             "Chaque élément est chiffré dans le coffre, vérifié, puis disparaît automatiquement de Will of D, nom compris.",
             "L'échange se fait uniquement sur le téléphone, jamais par Internet, et seulement avec Rio Poneglyph signée par Thousand Labs. Rio Poneglyph n'envoie jamais rien vers Will of D."
         )
