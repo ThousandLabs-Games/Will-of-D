@@ -27,10 +27,15 @@ private fun resoudre(base: String, chemin: String): String = URL(URL(base), chem
 object MoteurDirect {
 
     /** Nombre de connexions ouvertes en même temps sur un même fichier. */
-    private const val CONNEXIONS = 8
+    private const val CONNEXIONS = 16
     /** En dessous de cette taille, une seule connexion suffit. */
-    private const val TAILLE_MIN_MULTI = 4L * 1024 * 1024
-    private const val TAILLE_MIN_PART = 1L * 1024 * 1024
+    private const val TAILLE_MIN_MULTI = 2L * 1024 * 1024
+    /** Taille d'un bloc : petite pour qu'aucune connexion lente ne retarde la fin, assez grande pour limiter les demandes. */
+    private const val BLOC_MIN = 1L * 1024 * 1024
+    private const val BLOC_MAX = 8L * 1024 * 1024
+    /** Ancien découpage (version 1.4) en 8 parties fixes, repris s'il est trouvé. */
+    private const val ANCIEN_NB_MAX = 8
+    private const val ANCIEN_TAILLE_PART = 1L * 1024 * 1024
 
     /**
      * Choisit le mode : en plusieurs connexions si le site accepte les plages (la plupart des serveurs vidéo
@@ -38,11 +43,10 @@ object MoteurDirect {
      */
     suspend fun telecharger(t: Tache, dossier: File, avance: Avancement, profondeur: Int = 0): String {
         try {
-            // Un téléchargement classique déjà commencé reprend tel quel.
-            if (!File(dossier, "video.part").exists()) {
-                val info = infoMulti(t, dossier)
-                if (info != null) return telechargerMulti(t, dossier, info.total, info.type, info.acces, avance)
-            }
+            // Plusieurs connexions dès que le site le permet, y compris pour un téléchargement déjà commencé
+            // sur une seule connexion : ce qui a été reçu est gardé, seule la suite est découpée.
+            val info = infoMulti(t, dossier)
+            if (info != null) return telechargerMulti(t, dossier, info, avance)
             return telechargerSimple(t, dossier, avance)
         } catch (e: PageRecue) {
             return suivrePage(e, t, dossier, avance, profondeur)
@@ -88,17 +92,33 @@ object MoteurDirect {
         )
     }
 
-    private class InfoMulti(val total: Long, val type: String, val acces: Int)
+    /** Plan d'un téléchargement en blocs : taille totale, type, façon de se présenter, début des blocs, taille d'un bloc. */
+    private class InfoMulti(val total: Long, val type: String, val acces: Int, val base: Long, val bloc: Long)
 
-    /** Taille totale et type si le site accepte les plages, d'après la note laissée ou un essai d'un octet. */
+    private fun note(dossier: File) = File(dossier, "plages.txt")
+    private fun fichierMulti(dossier: File) = File(dossier, "video.multi")
+    private fun fichierBlocs(dossier: File) = File(dossier, "blocs.txt")
+
+    /**
+     * Prépare (ou retrouve) le téléchargement en blocs. Renvoie null si le site n'accepte pas les plages
+     * ou si le fichier est trop petit : on garde alors une seule connexion.
+     */
     private fun infoMulti(t: Tache, dossier: File): InfoMulti? {
-        val note = File(dossier, "plages.txt")
-        if (note.exists()) {
-            val l = runCatching { note.readLines() }.getOrNull() ?: emptyList()
-            val total = l.getOrNull(0)?.toLongOrNull()
+        val n = note(dossier)
+        if (n.exists()) {
+            val l = runCatching { n.readLines() }.getOrNull() ?: emptyList()
             // La note ne vaut que pour la même adresse (un lien trouvé dans une page n'est pas la page elle-même).
             if (l.getOrNull(3) != t.url) return null
-            if (total != null && total > 0) return InfoMulti(total, l.getOrNull(1) ?: "", l.getOrNull(2)?.toIntOrNull() ?: 0)
+            val total = l.getOrNull(0)?.toLongOrNull() ?: 0L
+            val base = l.getOrNull(4)?.toLongOrNull()
+            val bloc = l.getOrNull(5)?.toLongOrNull()
+            if (total > 0 && base != null && bloc != null && fichierMulti(dossier).exists()) {
+                return InfoMulti(total, l.getOrNull(1) ?: "", l.getOrNull(2)?.toIntOrNull() ?: 0, base, bloc)
+            }
+            if (total > 0 && base == null) {
+                // Téléchargement commencé avec la version précédente (8 parties fixes) : converti sans rien perdre.
+                return runCatching { convertirAncien(t, dossier, total, l.getOrNull(1) ?: "", l.getOrNull(2)?.toIntOrNull() ?: 0) }.getOrNull()
+            }
         }
         val (c, acces) = runCatching { Replis.ouvrir(t, "bytes=0-0") }.getOrNull() ?: return null
         try {
@@ -108,9 +128,19 @@ object MoteurDirect {
             val total = c.getHeaderField("Content-Range")?.substringAfter('/')?.trim()?.toLongOrNull() ?: return null
             if (total < TAILLE_MIN_MULTI) return null
             runCatching { c.inputStream.use { it.readBytes() } }
-            verifierEspace(dossier, total)
-            note.writeText("$total\n$type\n$acces\n${t.url}")
-            return InfoMulti(total, type, acces)
+            // Début déjà reçu sur une seule connexion : il est gardé tel quel.
+            val partiel = File(dossier, "video.part")
+            val base = if (partiel.exists()) partiel.length().coerceAtMost(total) else 0L
+            if (base >= total) return null
+            verifierEspace(dossier, total - base)
+            val multi = fichierMulti(dossier)
+            if (partiel.exists()) {
+                if (!partiel.renameTo(multi)) return null
+            } else multi.delete()
+            fichierBlocs(dossier).delete()
+            val bloc = ((total - base) / 96).coerceIn(BLOC_MIN, BLOC_MAX)
+            n.writeText("$total\n$type\n$acces\n${t.url}\n$base\n$bloc")
+            return InfoMulti(total, type, acces, base, bloc)
         } catch (e: RefusSite) {
             throw e
         } catch (e: Exception) {
@@ -120,89 +150,148 @@ object MoteurDirect {
         }
     }
 
-    private suspend fun telechargerMulti(t: Tache, dossier: File, total: Long, type: String, acces: Int, avance: Avancement): String {
-        val a = Acces.liste(t).let { it[acces.coerceIn(0, it.size - 1)] }
-        val nb = ((total + TAILLE_MIN_PART - 1) / TAILLE_MIN_PART).coerceIn(1, CONNEXIONS.toLong()).toInt()
+    /** Reprend les parties d'un téléchargement de la version précédente : elles sont recopiées à leur place dans le fichier unique. */
+    private fun convertirAncien(t: Tache, dossier: File, total: Long, type: String, acces: Int): InfoMulti? {
+        val nb = ((total + ANCIEN_TAILLE_PART - 1) / ANCIEN_TAILLE_PART).coerceIn(1, ANCIEN_NB_MAX.toLong()).toInt()
         val taillePart = (total + nb - 1) / nb
-        val parts = (0 until nb).map { i ->
-            val debut = i * taillePart
-            val fin = minOf(total, debut + taillePart) - 1
-            Triple(File(dossier, "video.part.$i"), debut, fin)
+        val bloc = (total / 96).coerceIn(BLOC_MIN, BLOC_MAX)
+        val multi = fichierMulti(dossier)
+        val faits = HashSet<Int>()
+        java.io.RandomAccessFile(multi, "rw").use { raf ->
+            raf.setLength(total)
+            for (i in 0 until nb) {
+                val f = File(dossier, "video.part.$i")
+                if (!f.exists()) continue
+                val debut = i * taillePart
+                val fin = minOf(total, debut + taillePart)
+                val longueur = minOf(f.length(), fin - debut)
+                f.inputStream().use { e ->
+                    raf.seek(debut)
+                    val tampon = ByteArray(256 * 1024)
+                    var reste = longueur
+                    while (reste > 0) {
+                        val n = e.read(tampon, 0, minOf(tampon.size.toLong(), reste).toInt())
+                        if (n < 0) break
+                        raf.write(tampon, 0, n)
+                        reste -= n
+                    }
+                }
+                // Blocs entièrement couverts par ce qui avait été reçu.
+                val zoneFin = debut + longueur
+                var b = ((debut + bloc - 1) / bloc).toInt()
+                while (true) {
+                    val d = b * bloc
+                    val f2 = minOf(total, d + bloc)
+                    if (f2 > zoneFin || d >= total) break
+                    faits.add(b)
+                    b++
+                }
+            }
         }
-        val recus = AtomicLong(parts.sumOf { (f, debut, fin) -> if (f.exists()) minOf(f.length(), fin - debut + 1) else 0L })
+        (0 until nb).forEach { File(dossier, "video.part.$it").delete() }
+        fichierBlocs(dossier).writeText(faits.joinToString("\n") + if (faits.isNotEmpty()) "\n" else "")
+        note(dossier).writeText("$total\n$type\n$acces\n${t.url}\n0\n$bloc")
+        return InfoMulti(total, type, acces, 0L, bloc)
+    }
+
+    /**
+     * Téléchargement en blocs : 16 connexions puisent dans une file de petits blocs et écrivent chacun
+     * directement à sa place dans le fichier final (aucun assemblage à la fin). Une connexion lente ne retarde
+     * qu'un petit bloc, et les blocs terminés sont notés pour reprendre exactement là où on s'est arrêté.
+     */
+    private suspend fun telechargerMulti(t: Tache, dossier: File, info: InfoMulti, avance: Avancement): String {
+        val a = Acces.liste(t).let { it[info.acces.coerceIn(0, it.size - 1)] }
+        val total = info.total
+        val nbBlocs = ((total - info.base + info.bloc - 1) / info.bloc).toInt()
+        fun debutBloc(i: Int) = info.base + i * info.bloc
+        fun finBloc(i: Int) = minOf(total, debutBloc(i) + info.bloc) - 1
+
+        val journal = fichierBlocs(dossier)
+        val faits: MutableSet<Int> = java.util.Collections.synchronizedSet(HashSet<Int>())
+        runCatching { journal.readLines().mapNotNull { it.trim().toIntOrNull() }.filter { it in 0 until nbBlocs }.forEach { faits.add(it) } }
+        val aFaire = (0 until nbBlocs).filter { it !in faits }
+        val recus = AtomicLong(info.base + faits.sumOf { finBloc(it) - debutBloc(it) + 1 })
         val dernier = AtomicLong(0L)
+        val suivant = AtomicInteger(0)
         var erreur: Throwable? = null
 
-        coroutineScope {
-            parts.forEach { (fichier, debut, fin) ->
-                launch {
-                    val attendu = fin - debut + 1
-                    var essai = 0
-                    while (erreur == null) {
-                        coroutineContext.ensureActive()
-                        val deja = if (fichier.exists()) fichier.length() else 0L
-                        if (deja >= attendu) break
-                        try {
-                            val c = Reseau.ouvrir(t.url, a.referer, a.origine, t.agent, "bytes=${debut + deja}-$fin", prive = t.prive, cookiesDuSite = a.cookiesDuSite)
-                            try {
-                                val code = c.responseCode
-                                if (code != 206) throw RefusSite("Le site a refusé le téléchargement (code $code).", code)
-                                c.inputStream.use { entree ->
-                                    FileOutputStream(fichier, true).use { sortie ->
-                                        val tampon = ByteArray(128 * 1024)
-                                        var ecrits = deja
-                                        while (ecrits < attendu) {
-                                            coroutineContext.ensureActive()
-                                            val n = entree.read(tampon, 0, minOf(tampon.size.toLong(), attendu - ecrits).toInt())
-                                            if (n < 0) break
-                                            sortie.write(tampon, 0, n)
-                                            ecrits += n
-                                            val r = recus.addAndGet(n.toLong())
-                                            val maintenant = System.currentTimeMillis()
-                                            val avant = dernier.get()
-                                            if (maintenant - avant > 400 && dernier.compareAndSet(avant, maintenant)) {
-                                                avance(r.toFloat() / total, r, "Téléchargement de la vidéo ($nb connexions)")
+        java.io.RandomAccessFile(fichierMulti(dossier), "rw").use { raf ->
+            if (raf.length() != total) raf.setLength(total)
+            val canal = raf.channel
+            val ecritureJournal = Any()
+            coroutineScope {
+                repeat(minOf(CONNEXIONS, aFaire.size.coerceAtLeast(1))) {
+                    launch {
+                        val tampon = ByteArray(256 * 1024)
+                        while (erreur == null) {
+                            val k = suivant.getAndIncrement()
+                            if (k >= aFaire.size) break
+                            val i = aFaire[k]
+                            val debut = debutBloc(i)
+                            val fin = finBloc(i)
+                            var ecrits = 0L
+                            var essai = 0
+                            while (erreur == null && debut + ecrits <= fin) {
+                                coroutineContext.ensureActive()
+                                try {
+                                    val c = Reseau.ouvrir(t.url, a.referer, a.origine, t.agent, "bytes=${debut + ecrits}-$fin", prive = t.prive, cookiesDuSite = a.cookiesDuSite)
+                                    var complet = false
+                                    try {
+                                        val code = c.responseCode
+                                        if (code != 206) throw RefusSite("Le site a refusé le téléchargement (code $code).", code)
+                                        c.inputStream.use { entree ->
+                                            while (debut + ecrits <= fin) {
+                                                coroutineContext.ensureActive()
+                                                val n = entree.read(tampon, 0, minOf(tampon.size.toLong(), fin - debut - ecrits + 1).toInt())
+                                                if (n < 0) break
+                                                val tamponNio = java.nio.ByteBuffer.wrap(tampon, 0, n)
+                                                var position = debut + ecrits
+                                                while (tamponNio.hasRemaining()) position += canal.write(tamponNio, position)
+                                                ecrits += n
+                                                val r = recus.addAndGet(n.toLong())
+                                                val maintenant = System.currentTimeMillis()
+                                                val avant = dernier.get()
+                                                if (maintenant - avant > 400 && dernier.compareAndSet(avant, maintenant)) {
+                                                    avance(r.toFloat() / total, r, "Téléchargement de la vidéo")
+                                                }
                                             }
                                         }
-                                        sortie.flush()
+                                        complet = debut + ecrits > fin
+                                    } finally {
+                                        // Bloc lu jusqu'au bout : la connexion reste ouverte pour le bloc suivant.
+                                        if (!complet) c.disconnect()
                                     }
+                                    if (!complet && ++essai >= 6) { erreur = IOException("connexion interrompue, reprise possible"); break }
+                                } catch (e: RefusSite) {
+                                    // Trop de demandes à la fois (429, 503) : on patiente au lieu d'abandonner.
+                                    val passager = e.code == 429 || e.code == 503
+                                    if (++essai >= (if (passager) 8 else 3)) { erreur = e; break }
+                                    delay((if (passager) 2000L else 1500L) * essai)
+                                } catch (e: IOException) {
+                                    if (++essai >= 6) { erreur = e; break }
+                                    delay(1000L * essai)
                                 }
-                            } finally {
-                                c.disconnect()
                             }
-                            // Connexion coupée en route : nouvel essai, compté seulement si rien n'a avancé.
-                            val apres = if (fichier.exists()) fichier.length() else 0L
-                            if (apres > deja) essai = 0
-                            else if (apres < attendu && ++essai >= 6) { erreur = IOException("connexion interrompue, reprise possible"); break }
-                        } catch (e: RefusSite) {
-                            if (++essai >= 3) { erreur = e; break }
-                            delay(1500L * essai)
-                        } catch (e: IOException) {
-                            if (++essai >= 6) { erreur = e; break }
-                            delay(1000L * essai)
+                            if (debut + ecrits > fin) {
+                                faits.add(i)
+                                synchronized(ecritureJournal) { runCatching { journal.appendText("$i\n") } }
+                            }
                         }
                     }
                 }
             }
+            erreur?.let { throw it }
+            canal.force(true)
         }
-        erreur?.let { throw it }
 
-        // Assemblage : chaque partie est ajoutée au fichier final puis effacée (peu d'espace en plus).
-        // En cas d'arrêt pendant l'assemblage, le téléchargement classique reprend la suite de « video.part ».
-        avance(1f, total, "Assemblage de la vidéo")
+        if (faits.size < nbBlocs) throw IOException("blocs manquants, reprise possible")
+        avance(1f, total, "Vérification de la vidéo")
         val partiel = File(dossier, "video.part")
-        FileOutputStream(partiel).use { sortie ->
-            parts.forEach { (fichier, _, _) ->
-                coroutineContext.ensureActive()
-                fichier.inputStream().use { it.copyTo(sortie, 256 * 1024) }
-            }
-            sortie.flush()
-            sortie.fd.sync()
-        }
-        parts.forEach { it.first.delete() }
-        File(dossier, "plages.txt").delete()
-        if (partiel.length() != total) throw IOException("assemblage incomplet, reprise possible")
-        return finaliser(partiel, dossier, type, t.url)
+        partiel.delete()
+        if (!fichierMulti(dossier).renameTo(partiel)) throw IOException("enregistrement impossible")
+        journal.delete()
+        note(dossier).delete()
+        return finaliser(partiel, dossier, info.type, t.url)
     }
 
     /** Téléchargement classique sur une seule connexion, avec reprise (en-tête Range). */
@@ -282,7 +371,7 @@ object MoteurDirect {
 // ====================================================================== Flux HLS
 
 object MoteurHls {
-    private const val MORCEAUX_SIMULTANES = 8
+    private const val MORCEAUX_SIMULTANES = 12
 
     private class Variante(val url: String, val bande: Long, val hauteur: Int, val audio: String?)
     private class Cle(val methode: String, val uri: String?, val iv: ByteArray?)
@@ -453,7 +542,7 @@ object MoteurHls {
         var erreur: Throwable? = null
 
         coroutineScope {
-            // 8 morceaux à la fois, sur des connexions réutilisées : bien plus rapide que 4 connexions neuves.
+            // 12 morceaux à la fois, sur des connexions réutilisées.
             repeat(MORCEAUX_SIMULTANES) {
                 launch {
                     while (erreur == null) {

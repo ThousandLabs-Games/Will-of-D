@@ -149,7 +149,7 @@ private val GUIDE = listOf(
             "Chaque téléchargement a sa notification de progression. Pause, reprise, annulation et nouvel essai sont possibles.",
             "Un téléchargement interrompu (réseau, redémarrage) reprend là où il s'était arrêté. Après une coupure, Will of D réessaie seul et repart dès le retour du réseau.",
             "Le bouton Téléchargements de la barre du bas ouvre la file ; un nombre indique les téléchargements en cours.",
-            "Les vidéos sont récupérées par plusieurs connexions en même temps quand le site l'accepte, pour aller plus vite."
+            "Les vidéos sont récupérées par 16 connexions en même temps quand le site l'accepte, y compris pour un téléchargement déjà commencé."
         )
     ),
     Rubrique(
@@ -205,6 +205,15 @@ private val GUIDE = listOf(
 private class Version(val numero: String, val points: List<String>)
 
 private val NOUVEAUTES = listOf(
+    Version(
+        "1.5.0",
+        listOf(
+            "Téléchargements encore plus rapides : une vidéo classique est découpée en petits blocs récupérés par 16 connexions à la fois et écrits directement à leur place (plus d'assemblage final) ; une connexion lente ne retarde plus la fin.",
+            "Les téléchargements déjà commencés en profitent aussi : ce qui a été reçu est gardé, seule la suite est découpée.",
+            "Vidéos en streaming : 12 morceaux à la fois au lieu de 8.",
+            "Site surchargé (trop de demandes à la fois) : Will of D patiente et réessaie au lieu d'abandonner."
+        )
+    ),
     Version(
         "1.4.0",
         listOf(

@@ -1,3 +1,10 @@
+## Will of D 1.5.0
+
+- Téléchargements encore plus rapides : une vidéo classique est découpée en petits blocs récupérés par 16 connexions à la fois et écrits directement à leur place (plus d'assemblage final) ; une connexion lente ne retarde plus la fin.
+- Les téléchargements déjà commencés en profitent aussi : ce qui a été reçu est gardé, seule la suite est découpée.
+- Vidéos en streaming : 12 morceaux à la fois au lieu de 8.
+- Site surchargé (trop de demandes à la fois) : Will of D patiente et réessaie au lieu d'abandonner.
+
 ## Will of D 1.4.0
 
 - Choix de la qualité avant chaque téléchargement de vidéo (1080p, 720p, 480p…). Will of D retrouve toutes les qualités du site même quand son lecteur a démarré en basse qualité.

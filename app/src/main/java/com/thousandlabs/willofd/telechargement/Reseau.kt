@@ -22,7 +22,7 @@ object Reseau {
      */
     fun preparer() {
         System.setProperty("http.keepAlive", "true")
-        System.setProperty("http.maxConnections", "24")
+        System.setProperty("http.maxConnections", "48")
         System.setProperty("http.keepAliveDuration", "60000")
     }
 
