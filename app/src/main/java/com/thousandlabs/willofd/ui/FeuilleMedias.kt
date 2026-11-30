@@ -1,5 +1,10 @@
 package com.thousandlabs.willofd.ui
 
+import com.thousandlabs.willofd.telechargement.Qualites
+import com.thousandlabs.willofd.telechargement.OptionQualite
+import androidx.compose.foundation.horizontalScroll
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -253,6 +258,19 @@ private fun DialoguePreparation(o: Onglet, p: Preparation, onAnnuler: () -> Unit
     var numero by remember(p) { mutableStateOf(if (proposition.numero >= 0) Analyse.formater(proposition.numero) else "") }
     var sens by remember(p) { mutableStateOf(Reglages.sensPages) }
 
+    // Vidéo : recherche des qualités disponibles (le lecteur du site démarre souvent en basse qualité).
+    val media = (p as? Preparation.Video)?.media
+    val autres = remember(p) { o.medias.toList() }
+    var options by remember(p) { mutableStateOf<List<OptionQualite>?>(null) }
+    var choisie by remember(p) { mutableStateOf<OptionQualite?>(null) }
+    if (media != null) {
+        LaunchedEffect(p) {
+            val r = withContext(Dispatchers.IO) { Qualites.analyser(media, autres, Confidentialite.agent(o.ordinateur), o.prive) }
+            options = r
+            choisie = Qualites.parDefaut(r)
+        }
+    }
+
     AlertDialog(
         onDismissRequest = onAnnuler,
         icon = { Icon(if (pages) Icons.AutoMirrored.Outlined.MenuBook else Icons.Outlined.PlayCircle, contentDescription = null) },
@@ -268,6 +286,31 @@ private fun DialoguePreparation(o: Onglet, p: Preparation, onAnnuler: () -> Unit
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
                 )
+                if (!pages) {
+                    Text("Qualité", style = MaterialTheme.typography.labelLarge)
+                    val opts = options
+                    when {
+                        opts == null -> Row(verticalAlignment = Alignment.CenterVertically) {
+                            CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                            Spacer(Modifier.width(10.dp))
+                            Text("Recherche des qualités disponibles…", style = MaterialTheme.typography.bodySmall)
+                        }
+                        opts.size == 1 -> Text(
+                            if (opts[0].hauteur > 0) "Le site ne propose qu'une qualité : ${opts[0].libelle}."
+                            else "Le site ne propose qu'une seule qualité pour cette vidéo.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        else -> Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.horizontalScroll(rememberScrollState())
+                        ) {
+                            opts.forEach { q ->
+                                FilterChip(selected = choisie == q, onClick = { choisie = q }, label = { Text(q.libelle) })
+                            }
+                        }
+                    }
+                }
                 if (pages) {
                     Text("Sens de lecture", style = MaterialTheme.typography.labelLarge)
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -284,7 +327,7 @@ private fun DialoguePreparation(o: Onglet, p: Preparation, onAnnuler: () -> Unit
             }
         },
         confirmButton = {
-            Button(onClick = {
+            Button(enabled = pages || options != null, onClick = {
                 val n = numero.replace(',', '.').toDoubleOrNull() ?: -1.0
                 val s = serie.trim()
                 val nom = titre.trim().ifBlank { if (n >= 0) (if (pages) "Chapitre " else "Épisode ") + Analyse.formater(n) else "Sans titre" }
@@ -306,7 +349,9 @@ private fun DialoguePreparation(o: Onglet, p: Preparation, onAnnuler: () -> Unit
                     prive = o.prive
                 )
                 val t = when (p) {
-                    is Preparation.Video -> commun.copy(
+                    is Preparation.Video -> choisie?.let { q ->
+                        commun.copy(url = q.url, genreMedia = q.genre, referer = q.referer.ifBlank { urlPage }, origine = q.origine)
+                    } ?: commun.copy(
                         url = p.media.url,
                         genreMedia = p.media.genre,
                         referer = p.media.referer.ifBlank { urlPage },

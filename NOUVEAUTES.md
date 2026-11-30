@@ -1,3 +1,9 @@
+## Will of D 1.4.0
+
+- Choix de la qualité avant chaque téléchargement de vidéo (1080p, 720p, 480p…). Will of D retrouve toutes les qualités du site même quand son lecteur a démarré en basse qualité.
+- Qualité proposée par défaut : 720p au maximum (réglable : meilleure, 1080p, 720p ou 480p au maximum).
+- Fichiers vidéo directs : quand l'adresse indique une basse définition (360p…), Will of D vérifie si le site propose aussi 480p, 720p ou 1080p.
+
 ## Will of D 1.3.1
 
 - Fini l'échec « le site a renvoyé une page web au lieu de la vidéo » au premier refus : Will of D réessaie en se présentant autrement (page complète comme provenance, puis cookies du seul serveur vidéo).

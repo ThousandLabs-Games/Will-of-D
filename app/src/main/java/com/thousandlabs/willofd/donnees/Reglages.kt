@@ -102,7 +102,9 @@ object Reglages {
     /** 1 = en série ; 2 à 4 = en parallèle. */
     var simultanes: Int get() = entier("simultanes", 2).coerceIn(1, 4); set(v) = ecrire("simultanes", v.coerceIn(1, 4))
     /** 0 = meilleure qualité, 1 = 720p maximum, 2 = 480p maximum. */
-    var qualite: Int get() = entier("qualite", 0); set(v) = ecrire("qualite", v)
+    /** Qualité vidéo proposée par défaut : 0 meilleure, 1 720p max (par défaut), 2 480p max, 3 1080p max. */
+    var qualite: Int get() = entier("qualite", 1).coerceIn(0, 3); set(v) = ecrire("qualite", v)
+    fun plafondQualite(): Int = when (qualite) { 1 -> 720; 2 -> 480; 3 -> 1080; else -> Int.MAX_VALUE }
     var wifiSeulement: Boolean get() = bool("wifi", false); set(v) = ecrire("wifi", v)
     var contournement: Boolean get() = bool("contournement", true); set(v) = ecrire("contournement", v)
     var extractionPage: Boolean get() = bool("extraction", true); set(v) = ecrire("extraction", v)

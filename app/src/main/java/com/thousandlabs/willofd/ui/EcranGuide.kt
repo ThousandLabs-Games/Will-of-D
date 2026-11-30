@@ -112,6 +112,7 @@ private val GUIDE = listOf(
             "Ouvrez la page de la vidéo et lancez la lecture quelques secondes : le flux est alors repéré.",
             "Touchez le bouton rond flottant sur la page : il se colore et affiche le nombre de vidéos repérées.",
             "Choisissez la vidéo, vérifiez le titre, la série et le numéro d'épisode, puis « Télécharger ».",
+            "Choisissez aussi la qualité (1080p, 720p, 480p…) : la qualité proposée suit le réglage « Qualité vidéo proposée » (720p au maximum par défaut).",
             "Si le site propose son propre lien de téléchargement, Will of D le prend en charge directement.",
             "Les vidéos protégées par DRM (plateformes payantes) ne peuvent pas être téléchargées."
         )
@@ -204,6 +205,14 @@ private val GUIDE = listOf(
 private class Version(val numero: String, val points: List<String>)
 
 private val NOUVEAUTES = listOf(
+    Version(
+        "1.4.0",
+        listOf(
+            "Choix de la qualité avant chaque téléchargement de vidéo (1080p, 720p, 480p…). Will of D retrouve toutes les qualités du site même quand son lecteur a démarré en basse qualité.",
+            "Qualité proposée par défaut : 720p au maximum (réglable : meilleure, 1080p, 720p ou 480p au maximum).",
+            "Fichiers vidéo directs : quand l'adresse indique une basse définition (360p…), Will of D vérifie si le site propose aussi 480p, 720p ou 1080p."
+        )
+    ),
     Version(
         "1.3.1",
         listOf(

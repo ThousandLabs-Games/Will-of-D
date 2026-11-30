@@ -1,0 +1,118 @@
+package com.thousandlabs.willofd.telechargement
+
+import com.thousandlabs.willofd.donnees.Reglages
+import java.net.URL
+
+/** Qualité proposée au téléchargement : adresse à télécharger, genre, hauteur d'image (0 si inconnue), débit. */
+data class OptionQualite(val url: String, val genre: GenreMedia, val hauteur: Int, val bande: Long, val referer: String, val origine: String) {
+    val libelle: String
+        get() {
+            val h = if (hauteur > 0) "${hauteur}p" else "Qualité du site"
+            val d = if (bande > 0) " · " + String.format(java.util.Locale.FRANCE, "%.1f Mb/s", bande / 1_000_000.0) else ""
+            return h + d
+        }
+}
+
+/**
+ * Recherche des qualités disponibles pour une vidéo repérée.
+ * Le lecteur d'un site démarre souvent en basse qualité : le flux repéré en dernier est alors celui en 360p.
+ * On remonte donc à la liste principale du flux (toutes les qualités), ou on cherche les variantes d'un fichier direct.
+ */
+object Qualites {
+    private val R_HAUTEUR = Regex("""(?i)(?<![0-9])(2160|1440|1080|720|540|480|360|240|144)(?:p|_|-|/|\.|x|$)""")
+
+    fun hauteurDansAdresse(url: String): Int =
+        R_HAUTEUR.findAll(url.substringBefore('?')).map { it.groupValues[1].toInt() }.lastOrNull() ?: 0
+
+    private fun origineDe(o: String): String =
+        if (o.startsWith("http") && o.count { it == '/' } > 2) runCatching { URL(o).let { "${it.protocol}://${it.authority}" } }.getOrDefault("") else o
+
+    /** Bloquant (réseau) : à appeler hors du fil principal. Liste triée de la meilleure à la plus faible. */
+    fun analyser(m: MediaDetecte, autres: List<MediaDetecte>, agent: String, prive: Boolean): List<OptionQualite> {
+        val options = when (m.genre) {
+            GenreMedia.HLS -> runCatching { hls(m, autres, agent, prive) }.getOrDefault(emptyList())
+            GenreMedia.DIRECT -> runCatching { directs(m, autres, agent, prive) }.getOrDefault(emptyList())
+            else -> emptyList()
+        }
+        val tri = options.distinctBy { it.url }.sortedWith(compareByDescending<OptionQualite> { it.hauteur }.thenByDescending { it.bande })
+        return tri.ifEmpty { listOf(OptionQualite(m.url, m.genre, hauteurDansAdresse(m.url), 0, m.referer, origineDe(m.origine))) }
+    }
+
+    /** Option proposée par défaut selon le réglage : la meilleure sous le plafond, sinon la plus faible. */
+    fun parDefaut(options: List<OptionQualite>): OptionQualite? {
+        if (options.isEmpty()) return null
+        val plafond = Reglages.plafondQualite()
+        val connues = options.filter { it.hauteur > 0 }
+        if (connues.isEmpty()) return options.first()
+        return connues.filter { it.hauteur <= plafond }.maxByOrNull { it.hauteur * 10_000_000L + it.bande / 1000 }
+            ?: connues.minBy { it.hauteur }
+    }
+
+    // ------------------------------------------------------------------ HLS
+
+    private fun lire(url: String, referer: String, origine: String, agent: String, prive: Boolean): String? = runCatching {
+        Reseau.lireTexte(url, referer.ifBlank { null }, origine.ifBlank { null }, agent, prive = prive)
+    }.getOrNull()?.takeIf { it.trimStart().startsWith("#EXTM3U") }
+
+    private fun hls(m: MediaDetecte, autres: List<MediaDetecte>, agent: String, prive: Boolean): List<OptionQualite> {
+        val origine = origineDe(m.origine)
+        val texte = lire(m.url, m.referer, origine, agent, prive) ?: return emptyList()
+        if (texte.contains("#EXT-X-STREAM-INF")) return variantes(texte, m.url, m.referer, origine)
+
+        // Liste d'une seule qualité : on cherche la liste principale parmi les autres flux repérés sur la page.
+        val sansQuery = m.url.substringBefore('?')
+        val candidats = autres.filter { it.genre == GenreMedia.HLS && it.url != m.url }.take(8)
+        var meilleure: List<OptionQualite> = emptyList()
+        for (a in candidats) {
+            val o2 = origineDe(a.origine)
+            val t = lire(a.url, a.referer, o2, agent, prive) ?: continue
+            if (!t.contains("#EXT-X-STREAM-INF")) continue
+            val v = variantes(t, a.url, a.referer, o2)
+            // La bonne liste principale contient la qualité repérée ; sinon, on garde la première trouvée.
+            if (v.any { it.url.substringBefore('?') == sansQuery }) return v
+            if (meilleure.isEmpty()) meilleure = v
+        }
+        if (meilleure.isNotEmpty()) return meilleure
+        return listOf(OptionQualite(m.url, GenreMedia.HLS, hauteurDansAdresse(m.url), 0, m.referer, origine))
+    }
+
+    private fun variantes(texte: String, base: String, referer: String, origine: String): List<OptionQualite> =
+        MoteurHls.variantesMuxees(texte, base).map { OptionQualite(it.url, GenreMedia.HLS, it.hauteur, it.bande, referer, origine) }
+
+    // ------------------------------------------------------------------ Fichiers directs
+
+    private fun existe(url: String, referer: String, origine: String, agent: String, prive: Boolean): Boolean = runCatching {
+        val c = Reseau.ouvrir(url, referer.ifBlank { null }, origine.ifBlank { null }, agent, "bytes=0-0", delai = 8_000, prive = prive)
+        try {
+            c.responseCode in 200..299 && !Replis.estHtml(c) && (c.contentType?.let { it.startsWith("video/") || it.contains("octet-stream") || it.contains("mp4") } ?: true)
+        } finally {
+            c.disconnect()
+        }
+    }.getOrDefault(false)
+
+    private fun directs(m: MediaDetecte, autres: List<MediaDetecte>, agent: String, prive: Boolean): List<OptionQualite> {
+        val origine = origineDe(m.origine)
+        val liste = ArrayList<OptionQualite>()
+        liste.add(OptionQualite(m.url, GenreMedia.DIRECT, hauteurDansAdresse(m.url), 0, m.referer, origine))
+        // Autres fichiers de la même vidéo sur la page (le site en propose souvent plusieurs tailles).
+        autres.filter { it.genre == GenreMedia.DIRECT && it.url != m.url && it.hote == m.hote }.take(6).forEach {
+            val h = hauteurDansAdresse(it.url)
+            if (h > 0) liste.add(OptionQualite(it.url, GenreMedia.DIRECT, h, 0, it.referer, origineDe(it.origine)))
+        }
+        // Adresse qui trahit sa hauteur (« 360p », « _360. », « /360/ ») : on essaie les qualités supérieures.
+        val h = hauteurDansAdresse(m.url)
+        if (h in 1..719) {
+            val chemin = m.url.substringBefore('?')
+            val reste = m.url.removePrefix(chemin)
+            listOf(1080, 720, 480).filter { it > h }.forEach { cible ->
+                val idx = chemin.lastIndexOf(h.toString())
+                if (idx < 0) return@forEach
+                val essai = chemin.substring(0, idx) + cible + chemin.substring(idx + h.toString().length) + reste
+                if (liste.none { it.url == essai } && existe(essai, m.referer, origine, agent, prive)) {
+                    liste.add(OptionQualite(essai, GenreMedia.DIRECT, cible, 0, m.referer, origine))
+                }
+            }
+        }
+        return liste
+    }
+}

@@ -145,9 +145,9 @@ fun EcranReglages(onRetour: () -> Unit, aller: (Destination) -> Unit) {
             LigneAction(Icons.Outlined.Queue, "Mode de téléchargement", modes[Reglages.simultanes - 1]) {
                 choix = Choix("Mode de téléchargement", modes, Reglages.simultanes - 1) { Reglages.simultanes = it + 1; Telechargeur.planifier() }
             }
-            val qualites = listOf("Meilleure qualité disponible", "720p au maximum", "480p au maximum (économe)")
-            LigneAction(Icons.Outlined.HighQuality, "Qualité des flux vidéo", qualites[Reglages.qualite.coerceIn(0, 2)]) {
-                choix = Choix("Qualité des flux vidéo", qualites, Reglages.qualite) { Reglages.qualite = it }
+            val qualites = listOf("Meilleure qualité disponible", "720p au maximum", "480p au maximum (économe)", "1080p au maximum")
+            LigneAction(Icons.Outlined.HighQuality, "Qualité vidéo proposée", qualites[Reglages.qualite.coerceIn(0, 3)]) {
+                choix = Choix("Qualité vidéo proposée", qualites, Reglages.qualite) { Reglages.qualite = it }
             }
             LigneInterrupteur(Icons.Outlined.Wifi, "Wi-Fi uniquement", "Les téléchargements attendent le Wi-Fi", Reglages.wifiSeulement) { Reglages.wifiSeulement = it; Telechargeur.planifier() }
             LigneInterrupteur(Icons.Outlined.LockOpen, "Déblocage ciblé des sites récalcitrants", "Rétablit clic droit et sélection, retire les calques posés sur les médias, relance les lecteurs", Reglages.contournement) { Reglages.contournement = it }

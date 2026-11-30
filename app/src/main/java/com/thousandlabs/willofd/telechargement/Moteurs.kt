@@ -300,6 +300,28 @@ object MoteurHls {
         return ByteArray(16) { i -> s.substring(i * 2, i * 2 + 2).toInt(16).toByte() }
     }
 
+    class VarianteHls(val url: String, val bande: Long, val hauteur: Int)
+
+    /** Qualités d'une liste principale HLS dont l'image et le son sont réunis (les autres donneraient une vidéo muette). */
+    fun variantesMuxees(texte: String, base: String): List<VarianteHls> {
+        val lignes = texte.lines().map { it.trim() }
+        val audiosExternes = HashSet<String>()
+        lignes.filter { it.startsWith("#EXT-X-MEDIA:") }.forEach { l ->
+            val a = attributs(l)
+            if (a["TYPE"] == "AUDIO" && !a["URI"].isNullOrBlank()) a["GROUP-ID"]?.let { audiosExternes.add(it) }
+        }
+        val r = ArrayList<VarianteHls>()
+        for (i in lignes.indices) {
+            if (!lignes[i].startsWith("#EXT-X-STREAM-INF")) continue
+            val a = attributs(lignes[i])
+            if (a["AUDIO"] != null && a["AUDIO"] in audiosExternes) continue
+            val uri = lignes.drop(i + 1).firstOrNull { it.isNotEmpty() && !it.startsWith("#") } ?: continue
+            val hauteur = a["RESOLUTION"]?.substringAfter('x')?.toIntOrNull() ?: 0
+            r.add(VarianteHls(resoudre(base, uri), a["BANDWIDTH"]?.toLongOrNull() ?: 0L, hauteur))
+        }
+        return r
+    }
+
     private fun choisirVariante(texte: String, base: String): String {
         val lignes = texte.lines().map { it.trim() }
         val audiosExternes = HashSet<String>()
@@ -318,7 +340,7 @@ object MoteurHls {
         if (variantes.isEmpty()) throw RefusSite("Flux vidéo vide.")
         val muxees = variantes.filter { it.audio == null || it.audio !in audiosExternes }
         if (muxees.isEmpty()) throw RefusSite("Ce flux sépare l'image et le son : il n'est pas encore pris en charge. Essayez un autre lecteur ou un autre site.")
-        val plafond = when (Reglages.qualite) { 1 -> 720; 2 -> 480; else -> Int.MAX_VALUE }
+        val plafond = Reglages.plafondQualite()
         val possibles = muxees.filter { it.hauteur == 0 || it.hauteur <= plafond }.ifEmpty { listOf(muxees.minBy { it.bande }) }
         return possibles.maxBy { it.bande }.url
     }
