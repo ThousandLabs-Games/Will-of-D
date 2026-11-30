@@ -17,6 +17,7 @@ class WillApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        com.thousandlabs.willofd.telechargement.Reseau.preparer()
         Reglages.init(this)
         Depot.init(this)
         Carnet.init(this)

@@ -40,6 +40,43 @@ object Telechargeur {
     private val annulations = HashSet<String>()
     private val derniereMaj = java.util.concurrent.ConcurrentHashMap<String, Long>()
 
+    /** Reprise automatique après une coupure : nombre d'essais, heure du prochain essai, échecs à relancer au retour du réseau. */
+    private const val TENTATIVES_MAX = 30
+    private val tentatives = java.util.concurrent.ConcurrentHashMap<String, Int>()
+    private val pasAvant = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    private val echecsReseau = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
+    /** Erreur passagère (réseau coupé, appli mise en veille, serveur surchargé) : le téléchargement est relancé seul. */
+    private fun passagere(e: Throwable): Boolean = when (e) {
+        is RefusSite -> e.code == 408 || e.code == 429 || e.code in 500..599
+        is java.io.IOException -> true
+        else -> false
+    }
+
+    private fun oublierEssais(id: String) {
+        tentatives.remove(id)
+        pasAvant.remove(id)
+        echecsReseau.remove(id)
+    }
+
+    /** Retour du réseau : les essais en attente partent tout de suite, les échecs dus au réseau sont relancés. */
+    private fun reseauRevenu() {
+        pasAvant.clear()
+        if (echecsReseau.isNotEmpty()) {
+            val ids = HashSet(echecsReseau)
+            echecsReseau.clear()
+            synchronized(verrou) {
+                _taches.value = _taches.value.map {
+                    if (it.id in ids && it.etat == EtatTache.ECHEC) it.copy(etat = EtatTache.ATTENTE, detail = "Réseau revenu : reprise") else it
+                }
+                sauver()
+            }
+            ids.forEach { tentatives.remove(it) }
+            ServiceTelechargement.demarrer(appli)
+        }
+        planifier()
+    }
+
     fun init(context: Context) {
         if (pret) return
         appli = context.applicationContext
@@ -51,7 +88,7 @@ object Telechargeur {
         runCatching {
             val cm = appli.getSystemService(ConnectivityManager::class.java)
             cm.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
-                override fun onAvailable(network: Network) { planifier() }
+                override fun onAvailable(network: Network) { reseauRevenu() }
                 override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) { planifier() }
             })
         }
@@ -108,9 +145,10 @@ object Telechargeur {
                 return
             }
             var libres = Reglages.simultanes - travaux.size
+            val maintenant = System.currentTimeMillis()
             for (t in _taches.value.sortedBy { it.cree }) {
                 if (libres <= 0) break
-                if (t.etat == EtatTache.ATTENTE && t.id !in travaux) {
+                if (t.etat == EtatTache.ATTENTE && t.id !in travaux && (pasAvant[t.id] ?: 0L) <= maintenant) {
                     aLancer.add(t)
                     libres--
                 }
@@ -161,6 +199,7 @@ object Telechargeur {
                 _taches.value = _taches.value.filter { it.id != id }
                 sauver()
             }
+            oublierEssais(id)
             Notifications.termine(appli, t.titre, t.pages)
         } catch (e: CancellationException) {
             val pause = synchronized(verrou) { pauses.remove(id) }
@@ -172,6 +211,17 @@ object Telechargeur {
             }
             throw e
         } catch (e: Throwable) {
+            val n = (tentatives[id] ?: 0) + 1
+            if (passagere(e) && n < TENTATIVES_MAX) {
+                // Nouvel essai automatique, de plus en plus espacé (3 s, 6 s… jusqu'à 1 min) ; tout de suite si le réseau revient.
+                tentatives[id] = n
+                val attente = minOf(60_000L, 3_000L * n)
+                pasAvant[id] = System.currentTimeMillis() + attente
+                modifier(id) { it.copy(etat = EtatTache.ATTENTE, detail = "Connexion perdue : reprise automatique (essai $n)") }
+                portee.launch { kotlinx.coroutines.delay(attente + 200); planifier() }
+                return
+            }
+            if (passagere(e)) echecsReseau.add(id)
             val message = when (e) {
                 is RefusSite -> e.message ?: "Le site a refusé le téléchargement."
                 is java.net.UnknownHostException -> "Pas de connexion Internet."
@@ -200,12 +250,14 @@ object Telechargeur {
     }
 
     fun reprendre(id: String) {
+        oublierEssais(id)
         modifier(id) { it.copy(etat = EtatTache.ATTENTE, detail = "En attente") }
         ServiceTelechargement.demarrer(appli)
         planifier()
     }
 
     fun annuler(id: String) {
+        oublierEssais(id)
         val job = synchronized(verrou) {
             annulations.add(id)
             travaux[id]
@@ -221,6 +273,9 @@ object Telechargeur {
     }
 
     fun toutReprendre() {
+        tentatives.clear()
+        pasAvant.clear()
+        echecsReseau.clear()
         synchronized(verrou) {
             _taches.value = _taches.value.map {
                 if (it.etat == EtatTache.PAUSE || it.etat == EtatTache.ECHEC) it.copy(etat = EtatTache.ATTENTE, detail = "En attente") else it

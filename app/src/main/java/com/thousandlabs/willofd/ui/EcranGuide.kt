@@ -66,7 +66,7 @@ private val GUIDE = listOf(
         listOf(
             "Touchez la barre d'adresse en haut, saisissez une adresse ou une recherche, puis validez.",
             "Le cadenas indique une connexion sécurisée. Le bouclier, à droite, montre le nombre d'éléments bloqués sur la page.",
-            "En bas : page précédente, page suivante, accueil, onglets, téléchargement et menu.",
+            "En bas : page précédente, page suivante, accueil, onglets, téléchargements et menu. Sur une page, le bouton rond flottant sert à télécharger.",
             "Menu : nouvel onglet, onglet privé (ni historique ni cookies conservés), favoris, historique, mode ordinateur, recherche dans la page, partage."
         )
     ),
@@ -110,7 +110,7 @@ private val GUIDE = listOf(
         Icons.Outlined.Movie, "Télécharger une vidéo",
         listOf(
             "Ouvrez la page de la vidéo et lancez la lecture quelques secondes : le flux est alors repéré.",
-            "Touchez l'icône de téléchargement en bas (un nombre indique les vidéos repérées).",
+            "Touchez le bouton rond flottant sur la page : il se colore et affiche le nombre de vidéos repérées.",
             "Choisissez la vidéo, vérifiez le titre, la série et le numéro d'épisode, puis « Télécharger ».",
             "Si le site propose son propre lien de téléchargement, Will of D le prend en charge directement.",
             "Les vidéos protégées par DRM (plateformes payantes) ne peuvent pas être téléchargées."
@@ -120,7 +120,7 @@ private val GUIDE = listOf(
         Icons.AutoMirrored.Outlined.MenuBook, "Télécharger un chapitre (manga, webtoon)",
         listOf(
             "Ouvrez le chapitre et faites-le défiler jusqu'en bas pour charger toutes les planches.",
-            "Icône de téléchargement, puis « Rechercher les planches de cette page ».",
+            "Bouton rond flottant sur la page, puis « Rechercher les planches de cette page ».",
             "Vérifiez le titre, la série, le numéro du chapitre et le sens de lecture, puis « Télécharger ».",
             "Les pages sont enregistrées au format de Rio Poneglyph : images numérotées et fichier poneglyph.json.",
             "Une suite téléchargée plus tard (chapitre suivant, ou page 2 du même chapitre) s'enchaîne ou se regroupe proprement dans Rio Poneglyph, sans doublon."
@@ -142,7 +142,9 @@ private val GUIDE = listOf(
             "Ajoutez autant de vidéos et de chapitres que vous le souhaitez : ils entrent dans la file.",
             "Écran Téléchargements : « En série » télécharge un élément à la fois ; 2, 3 ou 4 en parallèle vont plus vite.",
             "Chaque téléchargement a sa notification de progression. Pause, reprise, annulation et nouvel essai sont possibles.",
-            "Un téléchargement interrompu (réseau, redémarrage) reprend là où il s'était arrêté."
+            "Un téléchargement interrompu (réseau, redémarrage) reprend là où il s'était arrêté. Après une coupure, Will of D réessaie seul et repart dès le retour du réseau.",
+            "Le bouton Téléchargements de la barre du bas ouvre la file ; un nombre indique les téléchargements en cours.",
+            "Les vidéos sont récupérées par plusieurs connexions en même temps quand le site l'accepte, pour aller plus vite."
         )
     ),
     Rubrique(
@@ -198,6 +200,16 @@ private val GUIDE = listOf(
 private class Version(val numero: String, val points: List<String>)
 
 private val NOUVEAUTES = listOf(
+    Version(
+        "1.2.0",
+        listOf(
+            "Téléchargements bien plus rapides : une vidéo classique est récupérée par 8 connexions en même temps, et les vidéos en streaming 8 morceaux à la fois sur des connexions gardées ouvertes.",
+            "Reprise automatique : après une coupure (Wi-Fi, mise en veille, application quittée), le téléchargement réessaie seul pendant plusieurs minutes et repart dès le retour du réseau.",
+            "Nouveau bouton flottant « Télécharger » posé sur la page ; il se colore et affiche le nombre de vidéos dès qu'il en repère.",
+            "Le bouton de la barre du bas ouvre maintenant directement l'écran Téléchargements, avec le nombre de téléchargements en cours.",
+            "L'icône qui change selon l'heure attend la fin des téléchargements pour ne jamais les interrompre."
+        )
+    ),
     Version(
         "1.1.2",
         listOf(

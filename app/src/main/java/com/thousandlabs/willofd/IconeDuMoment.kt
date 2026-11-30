@@ -86,6 +86,11 @@ object IconeDuMoment {
     fun appliquer(context: Context) {
         val cible = voulue()
         if (actuelle(context) == cible) return
+        // Un changement d'icône peut arrêter l'application sur certains téléphones : jamais pendant un téléchargement.
+        if (com.thousandlabs.willofd.telechargement.Telechargeur.actives > 0) {
+            runCatching { programmerBientot(context) }
+            return
+        }
         val pm = context.packageManager
         runCatching {
             pm.setComponentEnabledSetting(

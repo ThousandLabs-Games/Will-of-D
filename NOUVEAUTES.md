@@ -1,3 +1,11 @@
+## Will of D 1.2.0
+
+- Téléchargements bien plus rapides : une vidéo classique est récupérée par 8 connexions en même temps, et les vidéos en streaming 8 morceaux à la fois sur des connexions gardées ouvertes.
+- Reprise automatique : après une coupure (Wi-Fi, mise en veille, application quittée), le téléchargement réessaie seul pendant plusieurs minutes et repart dès le retour du réseau.
+- Nouveau bouton flottant « Télécharger » posé sur la page ; il se colore et affiche le nombre de vidéos dès qu'il en repère.
+- Le bouton de la barre du bas ouvre maintenant directement l'écran Téléchargements, avec le nombre de téléchargements en cours.
+- L'icône qui change selon l'heure attend la fin des téléchargements pour ne jamais les interrompre.
+
 ## Will of D 1.1.2
 
 Corrections issues d'un test d'intrusion complet :

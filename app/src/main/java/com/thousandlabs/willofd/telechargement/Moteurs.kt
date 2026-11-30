@@ -26,8 +26,139 @@ private fun resoudre(base: String, chemin: String): String = URL(URL(base), chem
 
 object MoteurDirect {
 
-    /** Téléchargement classique avec reprise (en-tête Range) ; renvoie le nom du fichier final. */
+    /** Nombre de connexions ouvertes en même temps sur un même fichier. */
+    private const val CONNEXIONS = 8
+    /** En dessous de cette taille, une seule connexion suffit. */
+    private const val TAILLE_MIN_MULTI = 4L * 1024 * 1024
+    private const val TAILLE_MIN_PART = 1L * 1024 * 1024
+
+    /**
+     * Choisit le mode : en plusieurs connexions si le site accepte les plages (la plupart des serveurs vidéo
+     * brident chaque connexion), sinon téléchargement classique. Renvoie le nom du fichier final.
+     */
     suspend fun telecharger(t: Tache, dossier: File, avance: Avancement): String {
+        // Un téléchargement classique déjà commencé reprend tel quel.
+        if (!File(dossier, "video.part").exists()) {
+            val info = infoMulti(t, dossier)
+            if (info != null) return telechargerMulti(t, dossier, info.first, info.second, avance)
+        }
+        return telechargerSimple(t, dossier, avance)
+    }
+
+    /** Taille totale et type si le site accepte les plages, d'après la note laissée ou un essai d'un octet. */
+    private fun infoMulti(t: Tache, dossier: File): Pair<Long, String>? {
+        val note = File(dossier, "plages.txt")
+        if (note.exists()) {
+            val l = runCatching { note.readLines() }.getOrNull()
+            val total = l?.getOrNull(0)?.toLongOrNull()
+            if (total != null && total > 0) return total to (l?.getOrNull(1) ?: "")
+        }
+        val c = runCatching { Reseau.ouvrir(t.url, t.referer, t.origine, t.agent, "bytes=0-0", prive = t.prive) }.getOrNull() ?: return null
+        try {
+            if (c.responseCode != 206) return null
+            val type = c.contentType ?: ""
+            if (type.startsWith("text/html")) return null
+            val total = c.getHeaderField("Content-Range")?.substringAfter('/')?.trim()?.toLongOrNull() ?: return null
+            if (total < TAILLE_MIN_MULTI) return null
+            runCatching { c.inputStream.use { it.readBytes() } }
+            verifierEspace(dossier, total)
+            note.writeText("$total\n$type")
+            return total to type
+        } catch (e: RefusSite) {
+            throw e
+        } catch (e: Exception) {
+            return null
+        } finally {
+            c.disconnect()
+        }
+    }
+
+    private suspend fun telechargerMulti(t: Tache, dossier: File, total: Long, type: String, avance: Avancement): String {
+        val nb = ((total + TAILLE_MIN_PART - 1) / TAILLE_MIN_PART).coerceIn(1, CONNEXIONS.toLong()).toInt()
+        val taillePart = (total + nb - 1) / nb
+        val parts = (0 until nb).map { i ->
+            val debut = i * taillePart
+            val fin = minOf(total, debut + taillePart) - 1
+            Triple(File(dossier, "video.part.$i"), debut, fin)
+        }
+        val recus = AtomicLong(parts.sumOf { (f, debut, fin) -> if (f.exists()) minOf(f.length(), fin - debut + 1) else 0L })
+        val dernier = AtomicLong(0L)
+        var erreur: Throwable? = null
+
+        coroutineScope {
+            parts.forEach { (fichier, debut, fin) ->
+                launch {
+                    val attendu = fin - debut + 1
+                    var essai = 0
+                    while (erreur == null) {
+                        coroutineContext.ensureActive()
+                        val deja = if (fichier.exists()) fichier.length() else 0L
+                        if (deja >= attendu) break
+                        try {
+                            val c = Reseau.ouvrir(t.url, t.referer, t.origine, t.agent, "bytes=${debut + deja}-$fin", prive = t.prive)
+                            try {
+                                val code = c.responseCode
+                                if (code != 206) throw RefusSite("Le site a refusé le téléchargement (code $code).", code)
+                                c.inputStream.use { entree ->
+                                    FileOutputStream(fichier, true).use { sortie ->
+                                        val tampon = ByteArray(128 * 1024)
+                                        var ecrits = deja
+                                        while (ecrits < attendu) {
+                                            coroutineContext.ensureActive()
+                                            val n = entree.read(tampon, 0, minOf(tampon.size.toLong(), attendu - ecrits).toInt())
+                                            if (n < 0) break
+                                            sortie.write(tampon, 0, n)
+                                            ecrits += n
+                                            val r = recus.addAndGet(n.toLong())
+                                            val maintenant = System.currentTimeMillis()
+                                            val avant = dernier.get()
+                                            if (maintenant - avant > 400 && dernier.compareAndSet(avant, maintenant)) {
+                                                avance(r.toFloat() / total, r, "Téléchargement de la vidéo ($nb connexions)")
+                                            }
+                                        }
+                                        sortie.flush()
+                                    }
+                                }
+                            } finally {
+                                c.disconnect()
+                            }
+                            // Connexion coupée en route : nouvel essai, compté seulement si rien n'a avancé.
+                            val apres = if (fichier.exists()) fichier.length() else 0L
+                            if (apres > deja) essai = 0
+                            else if (apres < attendu && ++essai >= 6) { erreur = IOException("connexion interrompue, reprise possible"); break }
+                        } catch (e: RefusSite) {
+                            if (++essai >= 3) { erreur = e; break }
+                            delay(1500L * essai)
+                        } catch (e: IOException) {
+                            if (++essai >= 6) { erreur = e; break }
+                            delay(1000L * essai)
+                        }
+                    }
+                }
+            }
+        }
+        erreur?.let { throw it }
+
+        // Assemblage : chaque partie est ajoutée au fichier final puis effacée (peu d'espace en plus).
+        // En cas d'arrêt pendant l'assemblage, le téléchargement classique reprend la suite de « video.part ».
+        avance(1f, total, "Assemblage de la vidéo")
+        val partiel = File(dossier, "video.part")
+        FileOutputStream(partiel).use { sortie ->
+            parts.forEach { (fichier, _, _) ->
+                coroutineContext.ensureActive()
+                fichier.inputStream().use { it.copyTo(sortie, 256 * 1024) }
+            }
+            sortie.flush()
+            sortie.fd.sync()
+        }
+        parts.forEach { it.first.delete() }
+        File(dossier, "plages.txt").delete()
+        if (partiel.length() != total) throw IOException("assemblage incomplet, reprise possible")
+        return finaliser(partiel, dossier, type, t.url)
+    }
+
+    /** Téléchargement classique sur une seule connexion, avec reprise (en-tête Range). */
+    private suspend fun telechargerSimple(t: Tache, dossier: File, avance: Avancement): String {
         val partiel = File(dossier, "video.part")
         var deja = if (partiel.exists()) partiel.length() else 0L
         var c = Reseau.ouvrir(t.url, t.referer, t.origine, t.agent, if (deja > 0) "bytes=$deja-" else null, prive = t.prive)
@@ -104,6 +235,7 @@ object MoteurDirect {
 // ====================================================================== Flux HLS
 
 object MoteurHls {
+    private const val MORCEAUX_SIMULTANES = 8
 
     private class Variante(val url: String, val bande: Long, val hauteur: Int, val audio: String?)
     private class Cle(val methode: String, val uri: String?, val iv: ByteArray?)
@@ -226,7 +358,8 @@ object MoteurHls {
         var erreur: Throwable? = null
 
         coroutineScope {
-            repeat(4) {
+            // 8 morceaux à la fois, sur des connexions réutilisées : bien plus rapide que 4 connexions neuves.
+            repeat(MORCEAUX_SIMULTANES) {
                 launch {
                     while (erreur == null) {
                         val i = suivant.getAndIncrement()

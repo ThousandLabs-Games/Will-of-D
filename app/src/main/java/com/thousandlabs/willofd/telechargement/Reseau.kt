@@ -16,6 +16,16 @@ class RefusSite(message: String, val code: Int = 0) : IOException(message)
  * du téléphone ni, depuis un site public, une adresse du réseau local.
  */
 object Reseau {
+    /**
+     * Connexions gardées ouvertes entre deux morceaux d'un même site : à appeler au démarrage de l'application,
+     * avant toute connexion. Sans cela, chaque morceau d'un flux refait toute la négociation HTTPS.
+     */
+    fun preparer() {
+        System.setProperty("http.keepAlive", "true")
+        System.setProperty("http.maxConnections", "24")
+        System.setProperty("http.keepAliveDuration", "60000")
+    }
+
     /** Taille maximale d'un texte (liste de lecture HLS) et d'un élément lu en mémoire (image, morceau, clé). */
     private const val MAX_TEXTE = 16L * 1024 * 1024
     private const val MAX_OCTETS = 96L * 1024 * 1024
@@ -109,21 +119,28 @@ object Reseau {
 
     fun lireTexte(url: String, referer: String?, origine: String?, agent: String, prive: Boolean = false): String {
         val c = ouvrir(url, referer, origine, agent, prive = prive)
+        var lu = false
         try {
             if (c.responseCode !in 200..299) throw RefusSite("Le site a refusé l'accès (code ${c.responseCode}).", c.responseCode)
-            return String(lireBorne(c, MAX_TEXTE), Charsets.UTF_8)
+            val texte = String(lireBorne(c, MAX_TEXTE), Charsets.UTF_8)
+            lu = true
+            return texte
         } finally {
-            c.disconnect()
+            // Lue jusqu'au bout, la connexion reste ouverte et sert au morceau suivant (pas de nouvelle poignée de main HTTPS).
+            if (!lu) c.disconnect()
         }
     }
 
     fun lireOctets(url: String, referer: String?, origine: String?, agent: String, plage: String? = null, prive: Boolean = false): ByteArray {
         val c = ouvrir(url, referer, origine, agent, plage, prive = prive)
+        var lu = false
         try {
             if (c.responseCode !in 200..299) throw RefusSite("Le site a refusé l'accès (code ${c.responseCode}).", c.responseCode)
-            return lireBorne(c, MAX_OCTETS)
+            val octets = lireBorne(c, MAX_OCTETS)
+            lu = true
+            return octets
         } finally {
-            c.disconnect()
+            if (!lu) c.disconnect()
         }
     }
 }

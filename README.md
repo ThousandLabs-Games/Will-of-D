@@ -21,7 +21,7 @@ Les mises à jour suivantes se font depuis l'application : Réglages → Mises �
 | Navigation | Onglets, onglets privés, favoris, historique, mode téléphone / ordinateur, recherche dans la page, masquage d'éléments |
 | Protection | Publicités et pisteurs (EasyList, EasyPrivacy, Peter Lowe, liste intégrée), redirections non sollicitées, fenêtres surgissantes examinées sans connexion, service workers et WebSocket filtrés, boîtes de dialogue limitées, barre d'adresse anti-usurpation, calques invisibles, ouverture d'autres applications, HTTPS uniquement (contenu non chiffré refusé), anti-pistage, anti-empreinte (matériel, batterie, WebRTC) |
 | Confidentialité | Historique, favoris, onglets et file chiffrés (AES-256-GCM, clé dans le Keystore matériel), onglets privés isolés et purgés avec clavier incognito, pont interne au nom aléatoire protégé par jeton, débogage des pages désactivé |
-| Téléchargement | Vidéos (liens directs, flux HLS chiffrés AES-128 compris), chapitres complets au format Rio Poneglyph, continuité des suites |
+| Téléchargement | Vidéos (liens directs en 8 connexions parallèles, flux HLS chiffrés AES-128 compris, reprise automatique après coupure), chapitres complets au format Rio Poneglyph, continuité des suites |
 | Repli progressif | Téléchargement classique, récupération depuis la page, déblocage ciblé, puis constat clair |
 | File | En série ou jusqu'à 4 en parallèle, notifications de progression, reprise après interruption |
 | Rio Poneglyph | Zone privée invisible, échange local à sens unique réservé à la même signature, liste synchronisée |

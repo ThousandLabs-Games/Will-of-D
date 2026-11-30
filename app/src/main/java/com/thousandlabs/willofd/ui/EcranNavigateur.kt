@@ -116,6 +116,7 @@ import com.thousandlabs.willofd.donnees.Reglages
 import com.thousandlabs.willofd.navigateur.Navigateur
 import com.thousandlabs.willofd.navigateur.Onglet
 import com.thousandlabs.willofd.protection.Bloqueur
+import com.thousandlabs.willofd.telechargement.EtatTache
 import com.thousandlabs.willofd.telechargement.Telechargeur
 import com.thousandlabs.willofd.ui.theme.Nuit
 import kotlinx.coroutines.delay
@@ -189,6 +190,10 @@ private fun ContenuNavigateur(aller: (Destination) -> Unit) {
                 Suggestions(o) { edition = false }
             }
             Column(Modifier.align(Alignment.BottomCenter)) {
+                // Bouton flottant de téléchargement, posé sur la page (jamais sur l'accueil ni pendant la saisie).
+                if (!o.estAccueil && !edition && !recherche && !Navigateur.selection) {
+                    BoutonTelecharger(o, Modifier.align(Alignment.End).padding(end = 16.dp, bottom = 12.dp)) { medias = true }
+                }
                 Bandeau()
                 if (Navigateur.selection) BarreSelection()
                 if (recherche) BarreRecherche(o) { recherche = false }
@@ -198,7 +203,7 @@ private fun ContenuNavigateur(aller: (Destination) -> Unit) {
         BarreBas(
             o = o,
             onOnglets = { aller(Destination.Onglets) },
-            onMedias = { medias = true },
+            onTelechargements = { aller(Destination.Telechargements) },
             onMenu = { menu = true }
         )
     }
@@ -444,7 +449,7 @@ private fun PageAccueil(onRecherche: () -> Unit, aller: (Destination) -> Unit) {
 // ====================================================================== Barres
 
 @Composable
-private fun BarreBas(o: Onglet, onOnglets: () -> Unit, onMedias: () -> Unit, onMenu: () -> Unit) {
+private fun BarreBas(o: Onglet, onOnglets: () -> Unit, onTelechargements: () -> Unit, onMenu: () -> Unit) {
     val actifs by Telechargeur.taches.collectAsState()
     Row(
         horizontalArrangement = Arrangement.SpaceEvenly,
@@ -477,21 +482,46 @@ private fun BarreBas(o: Onglet, onOnglets: () -> Unit, onMedias: () -> Unit, onM
                 )
             }
         }
+        // Accès direct à l'écran Téléchargements ; le nombre indique les téléchargements en cours ou en attente.
         BadgedBox(badge = {
-            val n = o.medias.size
-            if (n > 0) Badge(containerColor = MaterialTheme.colorScheme.primary) { Text(n.toString()) }
+            val n = actifs.count { it.etat == EtatTache.EN_COURS || it.etat == EtatTache.ATTENTE }
+            if (n > 0) Badge(containerColor = MaterialTheme.colorScheme.primary) { Text(if (n > 99) "99+" else n.toString()) }
             else if (actifs.isNotEmpty()) Badge(containerColor = MaterialTheme.colorScheme.secondary)
         }) {
-            IconButton(onClick = onMedias) {
-                Icon(
-                    Icons.Outlined.Download,
-                    contentDescription = "Télécharger depuis cette page",
-                    tint = if (o.medias.isNotEmpty()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
-                )
+            IconButton(onClick = onTelechargements) {
+                Icon(Icons.Outlined.DownloadForOffline, contentDescription = "Téléchargements")
             }
         }
         IconButton(onClick = onMenu) {
             Icon(Icons.Outlined.MoreVert, contentDescription = "Menu")
+        }
+    }
+}
+
+/**
+ * Bouton flottant « Télécharger depuis cette page » : discret tant qu'aucune vidéo n'est repérée,
+ * mis en avant avec le nombre de vidéos dès qu'il y en a.
+ */
+@Composable
+private fun BoutonTelecharger(o: Onglet, modifier: Modifier, onClic: () -> Unit) {
+    val n = o.medias.size
+    val couleurs = MaterialTheme.colorScheme
+    BadgedBox(
+        modifier = modifier,
+        badge = { if (n > 0) Badge(containerColor = couleurs.tertiary, contentColor = couleurs.onTertiary) { Text(if (n > 99) "99+" else n.toString()) } }
+    ) {
+        Surface(
+            onClick = onClic,
+            shape = CircleShape,
+            color = if (n > 0) couleurs.primary else couleurs.surfaceContainerHigh.copy(alpha = 0.92f),
+            contentColor = if (n > 0) couleurs.onPrimary else couleurs.onSurface,
+            shadowElevation = 6.dp,
+            tonalElevation = 2.dp,
+            modifier = Modifier.size(52.dp)
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(Icons.Outlined.Download, contentDescription = "Télécharger depuis cette page", modifier = Modifier.size(26.dp))
+            }
         }
     }
 }
