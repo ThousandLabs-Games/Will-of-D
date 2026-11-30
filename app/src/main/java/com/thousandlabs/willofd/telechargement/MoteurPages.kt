@@ -14,6 +14,11 @@ import java.io.IOException
 import kotlin.coroutines.coroutineContext
 import kotlin.coroutines.resume
 
+/** Il manque des pages : l'utilisateur peut réessayer ou garder celles qui ont été obtenues. */
+class PagesManquantes(val nb: Int, val total: Int) : RefusSite(
+    "$nb page(s) sur $total n'ont pas pu être récupérées. Réessayez, ou conservez les ${total - nb} pages obtenues."
+)
+
 /**
  * Téléchargement des planches d'un chapitre au format Rio Poneglyph
  * (images numérotées + poneglyph.json), avec repli progressif face aux sites qui bloquent.
@@ -37,6 +42,34 @@ object MoteurPages {
     }
 
     private fun largeur(n: Int) = maxOf(3, n.toString().length)
+
+    /** Paramètres d'adresse qui servent aux sites à réduire ou recompresser une image. */
+    private val PARAMS_REDUCTION = setOf(
+        "w", "width", "h", "height", "resize", "fit", "quality", "size", "sz", "dpr", "scale", "imwidth", "imheight", "maxwidth", "maxheight"
+    )
+    /** Paramètres d'adresse signée : y toucher rendrait l'adresse invalide. */
+    private val PARAMS_SIGNATURE = Regex("(?i)^(sig|signature|token|expires?|hash|hmac|policy|key-pair-id|hdnts|st|e|x-amz-.*|x-goog-.*)$")
+    private val MINIATURE_WORDPRESS = Regex("-\\d{2,4}x\\d{2,4}(?=\\.(?:jpe?g|png|webp|avif|gif)$)", RegexOption.IGNORE_CASE)
+
+    /**
+     * Version pleine résolution d'une planche quand l'adresse trahit une version réduite par le site
+     * (miniature WordPress « -800x1200 », paramètres « ?w=720 », « ?resize= », « ?quality= »…). Null si rien à changer.
+     */
+    fun versionPleine(adresse: String): String? = runCatching {
+        val u = android.net.Uri.parse(adresse)
+        val chemin = u.encodedPath ?: return null
+        val nouveauChemin = chemin.replace(MINIATURE_WORDPRESS, "")
+        val noms = u.queryParameterNames
+        val signee = noms.any { PARAMS_SIGNATURE.matches(it) }
+        val aRetirer = if (signee) emptySet() else noms.filter { it.lowercase() in PARAMS_REDUCTION }.toSet()
+        if (nouveauChemin == chemin && aRetirer.isEmpty()) return null
+        val b = u.buildUpon().encodedPath(nouveauChemin)
+        if (aRetirer.isNotEmpty()) {
+            b.clearQuery()
+            noms.filter { it !in aRetirer }.forEach { n -> u.getQueryParameters(n).forEach { v -> b.appendQueryParameter(n, v) } }
+        }
+        b.build().toString().takeIf { it != adresse }
+    }.getOrNull()
 
     private fun existant(dossier: File, index: Int, n: Int): File? {
         val prefixe = index.plus(1).toString().padStart(largeur(n), '0') + "."
@@ -63,9 +96,17 @@ object MoteurPages {
             coroutineContext.ensureActive()
             existant(dossier, i, n)?.let { octets += it.length() }
             if (existant(dossier, i, n) != null) continue
+            // Pages déjà refusées : l'utilisateur a choisi de garder celles qui ont été obtenues.
+            if (t.accepterIncomplet) { manquantes.add(i); continue }
             avance(i.toFloat() / n, octets, "Page ${i + 1} sur $n")
             var ok = false
+            // D'abord la version pleine résolution si l'adresse est celle d'une image réduite par le site.
+            versionPleine(t.images[i])?.let { pleine ->
+                val donnees = runCatching { Reseau.lireOctets(pleine, t.pageUrl, null, t.agent, prive = t.prive) }.getOrNull()
+                if (donnees != null && enregistrer(dossier, i, n, donnees)) { ok = true; octets += donnees.size }
+            }
             for (essai in 1..2) {
+                if (ok) break
                 try {
                     val donnees = Reseau.lireOctets(t.images[i], t.pageUrl, null, t.agent, prive = t.prive)
                     if (enregistrer(dossier, i, n, donnees)) { ok = true; octets += donnees.size; break }
@@ -77,21 +118,21 @@ object MoteurPages {
         }
 
         // 2. Repli : récupération depuis la page elle-même (scripts gênants neutralisés au préalable).
-        if (manquantes.isNotEmpty() && Reglages.extractionPage) {
+        if (manquantes.isNotEmpty() && Reglages.extractionPage && !t.accepterIncomplet) {
             avance(null, octets, "Le site bloque ${manquantes.size} page(s) : récupération depuis la page")
             val recues = extraire(t, dossier, n, manquantes)
             manquantes.removeAll(recues.toSet())
         }
 
         // 3. Constat : le site résiste, mieux vaut passer à un autre site.
-        if (manquantes.isNotEmpty()) {
-            throw RefusSite(
-                "Ce site résiste au téléchargement : ${manquantes.size} page(s) sur $n n'ont pas pu être récupérées. " +
-                    "Gardez la page ouverte et réessayez, ou changez de site."
-            )
-        }
+        if (manquantes.isNotEmpty() && !t.accepterIncomplet) throw PagesManquantes(manquantes.size, n)
 
-        val noms = (0 until n).map { existant(dossier, it, n)?.name ?: throw IOException("page ${it + 1} manquante") }
+        // Pages obtenues, dans l'ordre ; avec « Conserver », les pages manquantes sont simplement absentes.
+        val presentes = (0 until n).mapNotNull { i -> existant(dossier, i, n)?.let { i to it.name } }
+        if (presentes.isEmpty()) throw RefusSite("Aucune page n'a pu être récupérée sur ce site.")
+        if (!t.accepterIncomplet && presentes.size < n) throw IOException("page manquante")
+        val noms = presentes.map { it.second }
+        val absentes = (0 until n).filter { i -> presentes.none { it.first == i } }.map { it + 1 }
         val manifeste = JSONObject()
             .put("format", "rio-poneglyph-pages")
             .put("version", 2)
@@ -104,6 +145,7 @@ object MoteurPages {
             .put("sens", t.sens)
             .put("source", t.pageUrl)
             .put("pages", JSONArray(noms))
+            .put("pages_manquantes", JSONArray(absentes))
         File(dossier, Depot.MANIFESTE).writeText(manifeste.toString(2))
         return noms
     }

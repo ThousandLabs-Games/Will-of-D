@@ -1,3 +1,8 @@
+## Will of D 1.3.0
+
+- Planches plus nettes : quand un site sert une version réduite d'une image (miniature, paramètres de taille ou de qualité), Will of D récupère d'abord la version pleine résolution, puis revient à l'image affichée si elle n'existe pas.
+- Chapitre incomplet : s'il manque quelques pages (par exemple 2 sur 44), le bouton « Conserver les 42 pages obtenues » publie le chapitre avec ces pages au lieu d'un échec. « Réessayer » reste possible.
+
 ## Will of D 1.2.0
 
 - Téléchargements bien plus rapides : une vidéo classique est récupérée par 8 connexions en même temps, et les vidéos en streaming 8 morceaux à la fois sur des connexions gardées ouvertes.

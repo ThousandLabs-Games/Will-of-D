@@ -8,7 +8,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /** Refus clair d'un site (code HTTP, page web à la place du média…). */
-class RefusSite(message: String, val code: Int = 0) : IOException(message)
+open class RefusSite(message: String, val code: Int = 0) : IOException(message)
 
 /**
  * Connexions de téléchargement : mêmes cookies, même agent et même page d'origine que le navigateur.

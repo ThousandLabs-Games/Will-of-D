@@ -229,7 +229,7 @@ object Telechargeur {
                 is java.io.IOException -> "Connexion interrompue (${e.message ?: "erreur réseau"}). Touchez Réessayer : le téléchargement reprendra."
                 else -> "Échec : ${e.message ?: e.javaClass.simpleName}"
             }
-            modifier(id) { it.copy(etat = EtatTache.ECHEC, detail = message) }
+            modifier(id) { it.copy(etat = EtatTache.ECHEC, detail = message, manquantes = (e as? PagesManquantes)?.nb ?: 0) }
             Notifications.echec(appli, t.titre, message)
         } finally {
             synchronized(verrou) { travaux.remove(id) }
@@ -252,6 +252,14 @@ object Telechargeur {
     fun reprendre(id: String) {
         oublierEssais(id)
         modifier(id) { it.copy(etat = EtatTache.ATTENTE, detail = "En attente") }
+        ServiceTelechargement.demarrer(appli)
+        planifier()
+    }
+
+    /** Il manque des pages : garder celles qui ont été obtenues et publier le chapitre ainsi. */
+    fun conserverIncomplet(id: String) {
+        oublierEssais(id)
+        modifier(id) { it.copy(accepterIncomplet = true, etat = EtatTache.ATTENTE, detail = "Conservation des pages obtenues") }
         ServiceTelechargement.demarrer(appli)
         planifier()
     }

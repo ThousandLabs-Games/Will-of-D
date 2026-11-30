@@ -121,6 +121,8 @@ private val GUIDE = listOf(
         listOf(
             "Ouvrez le chapitre et faites-le défiler jusqu'en bas pour charger toutes les planches.",
             "Bouton rond flottant sur la page, puis « Rechercher les planches de cette page ».",
+            "Will of D récupère chaque planche en pleine résolution quand le site en propose une version réduite.",
+            "S'il manque quelques pages, l'écran Téléchargements propose « Conserver les pages obtenues » : le chapitre est publié sans elles.",
             "Vérifiez le titre, la série, le numéro du chapitre et le sens de lecture, puis « Télécharger ».",
             "Les pages sont enregistrées au format de Rio Poneglyph : images numérotées et fichier poneglyph.json.",
             "Une suite téléchargée plus tard (chapitre suivant, ou page 2 du même chapitre) s'enchaîne ou se regroupe proprement dans Rio Poneglyph, sans doublon."
@@ -200,6 +202,13 @@ private val GUIDE = listOf(
 private class Version(val numero: String, val points: List<String>)
 
 private val NOUVEAUTES = listOf(
+    Version(
+        "1.3.0",
+        listOf(
+            "Planches plus nettes : quand un site sert une version réduite d'une image (miniature, paramètres de taille ou de qualité), Will of D récupère d'abord la version pleine résolution, puis revient à l'image affichée si elle n'existe pas.",
+            "Chapitre incomplet : s'il manque quelques pages (par exemple 2 sur 44), le bouton « Conserver les 42 pages obtenues » publie le chapitre avec ces pages au lieu d'un échec. « Réessayer » reste possible."
+        )
+    ),
     Version(
         "1.2.0",
         listOf(

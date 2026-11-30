@@ -28,6 +28,10 @@ data class Tache(
     val ongletId: Long = -1L,
     /** Lancé depuis un onglet privé : utilise les cookies de l'espace privé, jamais ceux des onglets normaux. */
     val prive: Boolean = false,
+    /** Pages : l'utilisateur a choisi de garder les pages obtenues même s'il en manque. */
+    val accepterIncomplet: Boolean = false,
+    /** Pages : nombre de pages qui n'ont pas pu être récupérées au dernier essai. */
+    val manquantes: Int = 0,
     // Suivi
     val etat: EtatTache = EtatTache.ATTENTE,
     val progression: Float = 0f,
@@ -40,6 +44,7 @@ data class Tache(
         put("partie", partie); put("cle_serie", cleSerie); put("cle_element", cleElement); put("sens", sens)
         put("agent", agent); put("url", url); put("genre", genreMedia.name); put("referer", referer); put("origine", origine)
         put("images", JSONArray(images)); put("page", pageUrl); put("onglet", ongletId); put("prive", prive)
+        put("incomplet_ok", accepterIncomplet); put("manquantes", manquantes)
         put("etat", etat.name); put("progression", progression.toDouble()); put("octets", octets); put("detail", detail); put("cree", cree)
     }
 
@@ -65,6 +70,8 @@ data class Tache(
                 pageUrl = o.optString("page"),
                 ongletId = o.optLong("onglet", -1L),
                 prive = o.optBoolean("prive", false),
+                accepterIncomplet = o.optBoolean("incomplet_ok", false),
+                manquantes = o.optInt("manquantes", 0),
                 etat = runCatching { EtatTache.valueOf(o.optString("etat")) }.getOrDefault(EtatTache.ATTENTE),
                 progression = o.optDouble("progression", 0.0).toFloat(),
                 octets = o.optLong("octets"),

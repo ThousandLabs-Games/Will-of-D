@@ -212,6 +212,12 @@ private fun LigneTache(t: Tache) {
                 }
                 IconButton(onClick = { Telechargeur.annuler(t.id) }) { Icon(Icons.Outlined.Close, contentDescription = "Annuler") }
             }
+            // Chapitre incomplet : choix de garder les pages obtenues plutôt qu'un échec.
+            if (t.etat == EtatTache.ECHEC && t.pages && t.manquantes in 1 until t.images.size) {
+                TextButton(onClick = { Telechargeur.conserverIncomplet(t.id) }) {
+                    Text("Conserver les ${t.images.size - t.manquantes} pages obtenues")
+                }
+            }
             if (t.etat == EtatTache.EN_COURS) {
                 Spacer(Modifier.height(6.dp))
                 if (t.progression < 0f) {
