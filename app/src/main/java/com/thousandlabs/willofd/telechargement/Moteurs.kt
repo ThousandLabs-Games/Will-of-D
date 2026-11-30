@@ -36,34 +36,81 @@ object MoteurDirect {
      * Choisit le mode : en plusieurs connexions si le site accepte les plages (la plupart des serveurs vidéo
      * brident chaque connexion), sinon téléchargement classique. Renvoie le nom du fichier final.
      */
-    suspend fun telecharger(t: Tache, dossier: File, avance: Avancement): String {
-        // Un téléchargement classique déjà commencé reprend tel quel.
-        if (!File(dossier, "video.part").exists()) {
-            val info = infoMulti(t, dossier)
-            if (info != null) return telechargerMulti(t, dossier, info.first, info.second, avance)
+    suspend fun telecharger(t: Tache, dossier: File, avance: Avancement, profondeur: Int = 0): String {
+        try {
+            // Un téléchargement classique déjà commencé reprend tel quel.
+            if (!File(dossier, "video.part").exists()) {
+                val info = infoMulti(t, dossier)
+                if (info != null) return telechargerMulti(t, dossier, info.total, info.type, info.acces, avance)
+            }
+            return telechargerSimple(t, dossier, avance)
+        } catch (e: PageRecue) {
+            return suivrePage(e, t, dossier, avance, profondeur)
         }
-        return telechargerSimple(t, dossier, avance)
     }
 
+    /**
+     * Le site a répondu par une page web : on y cherche le vrai lien de la vidéo (fichier, flux HLS ou lecteur intégré)
+     * et on le télécharge, sur deux niveaux au plus. Sinon, message clair selon la cause.
+     */
+    suspend fun suivrePage(e: PageRecue, t: Tache, dossier: File, avance: Avancement, profondeur: Int): String {
+        if (profondeur < 2) {
+            avance(null, 0L, "Le lien mène à une page : recherche de la vidéo")
+            var derniere: Exception? = null
+            for (lien in Replis.liens(e.html, e.adressePage)) {
+                coroutineContext.ensureActive()
+                val suite = t.copy(
+                    url = lien.url,
+                    genreMedia = lien.genre ?: GenreMedia.DIRECT,
+                    referer = e.adressePage,
+                    origine = Replis.origineDe(e.adressePage),
+                    pageUrl = e.adressePage
+                )
+                try {
+                    return if (lien.genre == GenreMedia.HLS) MoteurHls.telecharger(suite, dossier, avance, profondeur + 1)
+                    else telecharger(suite, dossier, avance, profondeur + 1)
+                } catch (x: kotlinx.coroutines.CancellationException) {
+                    throw x
+                } catch (x: RefusSite) {
+                    derniere = x
+                } catch (x: IOException) {
+                    // Coupure réseau : on laisse la reprise automatique relancer le téléchargement.
+                    throw x
+                }
+            }
+            if (derniere != null && derniere !is PageRecue) throw derniere
+        }
+        if (Replis.estVerificationAntiRobot(e.html)) throw RefusSite(
+            "Le site demande une vérification anti-robot. Ouvrez la vidéo dans Will of D, laissez la vérification se terminer, puis relancez le téléchargement."
+        )
+        throw RefusSite(
+            "Ce lien mène à une page et non à la vidéo, et aucune vidéo n'y a été trouvée. Lancez la lecture de la vidéo sur le site, puis touchez le bouton Télécharger."
+        )
+    }
+
+    private class InfoMulti(val total: Long, val type: String, val acces: Int)
+
     /** Taille totale et type si le site accepte les plages, d'après la note laissée ou un essai d'un octet. */
-    private fun infoMulti(t: Tache, dossier: File): Pair<Long, String>? {
+    private fun infoMulti(t: Tache, dossier: File): InfoMulti? {
         val note = File(dossier, "plages.txt")
         if (note.exists()) {
-            val l = runCatching { note.readLines() }.getOrNull()
-            val total = l?.getOrNull(0)?.toLongOrNull()
-            if (total != null && total > 0) return total to (l?.getOrNull(1) ?: "")
+            val l = runCatching { note.readLines() }.getOrNull() ?: emptyList()
+            val total = l.getOrNull(0)?.toLongOrNull()
+            // La note ne vaut que pour la même adresse (un lien trouvé dans une page n'est pas la page elle-même).
+            if (l.getOrNull(3) != t.url) return null
+            if (total != null && total > 0) return InfoMulti(total, l.getOrNull(1) ?: "", l.getOrNull(2)?.toIntOrNull() ?: 0)
         }
-        val c = runCatching { Reseau.ouvrir(t.url, t.referer, t.origine, t.agent, "bytes=0-0", prive = t.prive) }.getOrNull() ?: return null
+        val (c, acces) = runCatching { Replis.ouvrir(t, "bytes=0-0") }.getOrNull() ?: return null
         try {
             if (c.responseCode != 206) return null
             val type = c.contentType ?: ""
-            if (type.startsWith("text/html")) return null
+            if (Replis.estHtml(c)) return null
             val total = c.getHeaderField("Content-Range")?.substringAfter('/')?.trim()?.toLongOrNull() ?: return null
             if (total < TAILLE_MIN_MULTI) return null
             runCatching { c.inputStream.use { it.readBytes() } }
             verifierEspace(dossier, total)
-            note.writeText("$total\n$type")
-            return total to type
+            note.writeText("$total\n$type\n$acces\n${t.url}")
+            return InfoMulti(total, type, acces)
         } catch (e: RefusSite) {
             throw e
         } catch (e: Exception) {
@@ -73,7 +120,8 @@ object MoteurDirect {
         }
     }
 
-    private suspend fun telechargerMulti(t: Tache, dossier: File, total: Long, type: String, avance: Avancement): String {
+    private suspend fun telechargerMulti(t: Tache, dossier: File, total: Long, type: String, acces: Int, avance: Avancement): String {
+        val a = Acces.liste(t).let { it[acces.coerceIn(0, it.size - 1)] }
         val nb = ((total + TAILLE_MIN_PART - 1) / TAILLE_MIN_PART).coerceIn(1, CONNEXIONS.toLong()).toInt()
         val taillePart = (total + nb - 1) / nb
         val parts = (0 until nb).map { i ->
@@ -95,7 +143,7 @@ object MoteurDirect {
                         val deja = if (fichier.exists()) fichier.length() else 0L
                         if (deja >= attendu) break
                         try {
-                            val c = Reseau.ouvrir(t.url, t.referer, t.origine, t.agent, "bytes=${debut + deja}-$fin", prive = t.prive)
+                            val c = Reseau.ouvrir(t.url, a.referer, a.origine, t.agent, "bytes=${debut + deja}-$fin", prive = t.prive, cookiesDuSite = a.cookiesDuSite)
                             try {
                                 val code = c.responseCode
                                 if (code != 206) throw RefusSite("Le site a refusé le téléchargement (code $code).", code)
@@ -161,22 +209,17 @@ object MoteurDirect {
     private suspend fun telechargerSimple(t: Tache, dossier: File, avance: Avancement): String {
         val partiel = File(dossier, "video.part")
         var deja = if (partiel.exists()) partiel.length() else 0L
-        var c = Reseau.ouvrir(t.url, t.referer, t.origine, t.agent, if (deja > 0) "bytes=$deja-" else null, prive = t.prive)
+        // Refus ou page web : nouvel essai avec la page comme provenance, puis avec les cookies du serveur vidéo.
+        val c = Replis.ouvrir(t, if (deja > 0) "bytes=$deja-" else null).first
         try {
-            var code = c.responseCode
+            val code = c.responseCode
             if (code == 416 && deja > 0) {
                 // Le fichier était déjà complet.
                 return finaliser(partiel, dossier, c.contentType, t.url)
             }
-            if (code == 403 || code == 401) {
-                c.disconnect()
-                // Deuxième essai sans Origin, avec la page comme Referer (certains lecteurs l'exigent).
-                c = Reseau.ouvrir(t.url, t.pageUrl.ifBlank { t.referer }, null, t.agent, if (deja > 0) "bytes=$deja-" else null, prive = t.prive)
-                code = c.responseCode
-            }
             if (code !in 200..299) throw RefusSite("Le site a refusé le téléchargement (code $code).", code)
             val type = c.contentType ?: ""
-            if (type.startsWith("text/html")) throw RefusSite("Le site a renvoyé une page web au lieu de la vidéo.")
+            if (Replis.estHtml(c)) throw PageRecue(Replis.lireHtml(c), c.url.toString())
             if (code == 200 && deja > 0) { deja = 0; partiel.delete() }
             val longueur = c.contentLengthLong
             val total = if (longueur > 0) deja + longueur else -1L
@@ -212,13 +255,17 @@ object MoteurDirect {
     }
 
     private fun finaliser(partiel: File, dossier: File, type: String?, url: String): String {
-        if (partiel.length() < 32 * 1024) throw RefusSite("Fichier trop petit : ce n'est probablement pas la vidéo.")
         // Une page web ou un script déguisé en vidéo est refusé : une vidéo ne commence jamais par « < ».
         val debut = partiel.inputStream().use { e -> ByteArray(64).let { b -> b.copyOf(e.read(b).coerceAtLeast(0)) } }
         val texte = String(debut, Charsets.ISO_8859_1).trimStart('\uFEFF', ' ', '\n', '\r', '\t')
         if (texte.startsWith("<")) {
+            val html = if (partiel.length() <= 2L * 1024 * 1024) runCatching { partiel.readText() }.getOrDefault("") else ""
             partiel.delete()
-            throw RefusSite("Le site a renvoyé une page web au lieu de la vidéo.")
+            throw PageRecue(html, url)
+        }
+        if (partiel.length() < 32 * 1024) {
+            partiel.delete()
+            throw RefusSite("Fichier trop petit : ce n'est probablement pas la vidéo.")
         }
         val ext = when {
             type?.contains("webm") == true -> "webm"
@@ -338,14 +385,40 @@ object MoteurHls {
 
     private fun ivSequence(n: Long): ByteArray = ByteArray(16).also { b -> for (i in 0 until 8) b[15 - i] = (n shr (8 * i)).toByte() }
 
-    suspend fun telecharger(t: Tache, dossier: File, avance: Avancement): String {
+    suspend fun telecharger(t: Tache, dossier: File, avance: Avancement, profondeur: Int = 0): String =
+        try {
+            telechargerFlux(t, dossier, avance)
+        } catch (e: PageRecue) {
+            MoteurDirect.suivrePage(e, t, dossier, avance, profondeur)
+        }
+
+    private suspend fun telechargerFlux(t: Tache, dossier: File, avance: Avancement): String {
         avance(null, 0L, "Lecture du flux vidéo")
         var url = t.url
-        var texte = Reseau.lireTexte(url, t.referer, t.origine, t.agent, prive = t.prive)
-        if (!texte.trimStart().startsWith("#EXTM3U")) throw RefusSite("Le flux n'est pas lisible (liste HLS attendue).")
+        // Liste du flux : on essaie les façons de se présenter jusqu'à recevoir une vraie liste HLS.
+        var texte = ""
+        var a = Acces.liste(t).first()
+        var refus: Exception? = null
+        for (essai in Acces.liste(t)) {
+            val lu = try {
+                Reseau.lireTexte(url, essai.referer, essai.origine, t.agent, prive = t.prive, cookiesDuSite = essai.cookiesDuSite)
+            } catch (e: RefusSite) {
+                if (e.code != 401 && e.code != 403) throw e
+                refus = e
+                continue
+            }
+            texte = lu
+            a = essai
+            if (lu.trimStart().startsWith("#EXTM3U")) break
+        }
+        if (texte.isEmpty() && refus != null) throw refus
+        if (!texte.trimStart().startsWith("#EXTM3U")) {
+            if (texte.trimStart().startsWith("<")) throw PageRecue(texte, url)
+            throw RefusSite("Le flux n'est pas lisible (liste HLS attendue).")
+        }
         if (texte.contains("#EXT-X-STREAM-INF")) {
             url = choisirVariante(texte, url)
-            texte = Reseau.lireTexte(url, t.referer, t.origine, t.agent, prive = t.prive)
+            texte = Reseau.lireTexte(url, a.referer, a.origine, t.agent, prive = t.prive, cookiesDuSite = a.cookiesDuSite)
         }
         val (segments, init) = lireSegments(texte, url)
         // Liste piégée (des millions de morceaux) : refusée.
@@ -371,10 +444,10 @@ object MoteurHls {
                         while (true) {
                             coroutineContext.ensureActive()
                             try {
-                                var donnees = Reseau.lireOctets(s.url, t.referer, t.origine, t.agent, s.plage, prive = t.prive)
+                                var donnees = Reseau.lireOctets(s.url, a.referer, a.origine, t.agent, s.plage, prive = t.prive, cookiesDuSite = a.cookiesDuSite)
                                 s.cle?.let { k ->
                                     val uri = k.uri ?: throw RefusSite("Clé du flux introuvable.")
-                                    val cle = cles.getOrPut(uri) { Reseau.lireOctets(uri, t.referer, t.origine, t.agent, prive = t.prive) }
+                                    val cle = cles.getOrPut(uri) { Reseau.lireOctets(uri, a.referer, a.origine, t.agent, prive = t.prive, cookiesDuSite = a.cookiesDuSite) }
                                     if (cle.size != 16) throw RefusSite("Clé du flux refusée par le site.")
                                     donnees = dechiffrer(donnees, cle, k.iv ?: ivSequence(s.sequence))
                                 }
@@ -406,7 +479,7 @@ object MoteurHls {
         val sortie = File(dossier, "video.$ext.part")
         verifierEspace(dossier, octets.get())
         FileOutputStream(sortie).use { out ->
-            if (init != null) out.write(Reseau.lireOctets(init, t.referer, t.origine, t.agent, prive = t.prive))
+            if (init != null) out.write(Reseau.lireOctets(init, a.referer, a.origine, t.agent, prive = t.prive, cookiesDuSite = a.cookiesDuSite))
             for (i in segments.indices) {
                 coroutineContext.ensureActive()
                 File(morceaux, "%06d.seg".format(i)).inputStream().use { it.copyTo(out, 256 * 1024) }

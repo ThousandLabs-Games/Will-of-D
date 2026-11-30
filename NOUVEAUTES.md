@@ -1,3 +1,9 @@
+## Will of D 1.3.1
+
+- Fini l'échec « le site a renvoyé une page web au lieu de la vidéo » au premier refus : Will of D réessaie en se présentant autrement (page complète comme provenance, puis cookies du seul serveur vidéo).
+- Si le lien mène à une page (hébergeur, lecteur intégré), Will of D y cherche le vrai lien de la vidéo, fichier ou flux, et le télécharge directement, sur deux niveaux de page au plus.
+- Message clair quand le site demande une vérification anti-robot ou qu'aucune vidéo n'est trouvée dans la page.
+
 ## Will of D 1.3.0
 
 - Planches plus nettes : quand un site sert une version réduite d'une image (miniature, paramètres de taille ou de qualité), Will of D récupère d'abord la version pleine résolution, puis revient à l'image affichée si elle n'existe pas.

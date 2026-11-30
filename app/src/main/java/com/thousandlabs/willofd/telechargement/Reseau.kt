@@ -56,8 +56,9 @@ object Reseau {
      * Cookies envoyés au téléchargement : ceux de l'espace privé pour un onglet privé (jamais ceux des onglets normaux),
      * et, avec l'anti-pistage, aucun cookie vers un site tiers.
      */
-    private fun cookiesPour(adresse: String, prive: Boolean, memeSite: Boolean): String? {
-        if (Reglages.antiPistage && !memeSite) return null
+    private fun cookiesPour(adresse: String, prive: Boolean, memeSite: Boolean, cookiesDuSite: Boolean = false): String? {
+        // cookiesDuSite : seuls les cookies du domaine visé lui-même sont envoyés (repli quand le serveur vidéo l'exige).
+        if (Reglages.antiPistage && !memeSite && !cookiesDuSite) return null
         val gestionnaire = if (prive) com.thousandlabs.willofd.navigateur.Navigateur.cookiesPrives else CookieManager.getInstance()
         return runCatching { gestionnaire?.getCookie(adresse) }.getOrNull()?.takeIf { it.isNotBlank() }
     }
@@ -87,7 +88,8 @@ object Reseau {
         agent: String,
         plage: String? = null,
         delai: Int = 20_000,
-        prive: Boolean = false
+        prive: Boolean = false,
+        cookiesDuSite: Boolean = false
     ): HttpURLConnection {
         var adresse = controler(url, referer ?: url)
         repeat(6) {
@@ -103,7 +105,7 @@ object Reseau {
                 // Vers un autre site, seule l'origine de la page est transmise, comme dans un navigateur ordinaire.
                 if (!referer.isNullOrBlank()) setRequestProperty("Referer", if (memeSite) referer else origineDe(referer))
                 if (!origine.isNullOrBlank()) setRequestProperty("Origin", origine)
-                cookiesPour(adresse, prive, memeSite)?.let { setRequestProperty("Cookie", it) }
+                cookiesPour(adresse, prive, memeSite, cookiesDuSite)?.let { setRequestProperty("Cookie", it) }
                 if (plage != null) setRequestProperty("Range", plage)
             }
             val code = c.responseCode
@@ -117,8 +119,8 @@ object Reseau {
         throw RefusSite("Trop de redirections")
     }
 
-    fun lireTexte(url: String, referer: String?, origine: String?, agent: String, prive: Boolean = false): String {
-        val c = ouvrir(url, referer, origine, agent, prive = prive)
+    fun lireTexte(url: String, referer: String?, origine: String?, agent: String, prive: Boolean = false, cookiesDuSite: Boolean = false): String {
+        val c = ouvrir(url, referer, origine, agent, prive = prive, cookiesDuSite = cookiesDuSite)
         var lu = false
         try {
             if (c.responseCode !in 200..299) throw RefusSite("Le site a refusé l'accès (code ${c.responseCode}).", c.responseCode)
@@ -131,8 +133,8 @@ object Reseau {
         }
     }
 
-    fun lireOctets(url: String, referer: String?, origine: String?, agent: String, plage: String? = null, prive: Boolean = false): ByteArray {
-        val c = ouvrir(url, referer, origine, agent, plage, prive = prive)
+    fun lireOctets(url: String, referer: String?, origine: String?, agent: String, plage: String? = null, prive: Boolean = false, cookiesDuSite: Boolean = false): ByteArray {
+        val c = ouvrir(url, referer, origine, agent, plage, prive = prive, cookiesDuSite = cookiesDuSite)
         var lu = false
         try {
             if (c.responseCode !in 200..299) throw RefusSite("Le site a refusé l'accès (code ${c.responseCode}).", c.responseCode)

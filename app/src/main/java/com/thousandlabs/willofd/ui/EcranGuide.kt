@@ -132,6 +132,8 @@ private val GUIDE = listOf(
         Icons.Outlined.Security, "Quand un site bloque le téléchargement",
         listOf(
             "1. Will of D tente d'abord le téléchargement classique.",
+            "Vidéo refusée ou page web reçue à la place : Will of D réessaie en se présentant autrement, puis cherche le vrai lien de la vidéo dans la page reçue (lecteur intégré, hébergeur).",
+            "Si le site demande une vérification anti-robot, ouvrez la vidéo dans Will of D, laissez la vérification se terminer, puis relancez.",
             "2. Si le site résiste, les pages sont reprises depuis la page ouverte, après neutralisation des scripts gênants. Gardez la page ouverte pendant ce temps.",
             "3. Dans le panneau de téléchargement, « Débloquer la page et chercher à nouveau » rétablit le clic droit, retire les calques et relance le lecteur.",
             "Si le site résiste encore, un constat clair s'affiche : mieux vaut passer à un autre site.",
@@ -202,6 +204,14 @@ private val GUIDE = listOf(
 private class Version(val numero: String, val points: List<String>)
 
 private val NOUVEAUTES = listOf(
+    Version(
+        "1.3.1",
+        listOf(
+            "Fini l'échec « le site a renvoyé une page web au lieu de la vidéo » au premier refus : Will of D réessaie en se présentant autrement (page complète comme provenance, puis cookies du seul serveur vidéo).",
+            "Si le lien mène à une page (hébergeur, lecteur intégré), Will of D y cherche le vrai lien de la vidéo, fichier ou flux, et le télécharge directement, sur deux niveaux de page au plus.",
+            "Message clair quand le site demande une vérification anti-robot ou qu'aucune vidéo n'est trouvée dans la page."
+        )
+    ),
     Version(
         "1.3.0",
         listOf(
