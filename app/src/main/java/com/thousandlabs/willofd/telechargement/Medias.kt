@@ -12,7 +12,9 @@ data class MediaDetecte(
     val titrePage: String,
     val nomFichier: String = "",
     val taille: Long = -1L,
-    val vu: Long = System.currentTimeMillis()
+    val vu: Long = System.currentTimeMillis(),
+    /** Hauteur d'image annoncée par le lecteur du site (étiquette « 720p » d'une source), 0 si inconnue. */
+    val hauteur: Int = 0
 ) {
     val hote: String get() = runCatching { java.net.URI(url).host ?: "" }.getOrDefault("")
 

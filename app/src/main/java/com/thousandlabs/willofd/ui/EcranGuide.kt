@@ -206,6 +206,15 @@ private class Version(val numero: String, val points: List<String>)
 
 private val NOUVEAUTES = listOf(
     Version(
+        "1.6.0",
+        listOf(
+            "Choix de la qualité plus complet, comme dans Aloha : Will of D lit les sources annoncées par le lecteur du site (480p, 720p, 1080p…), même quand elles sont sur un autre serveur.",
+            "Les listes de qualités sont aussi reconnues à leur contenu, même quand leur adresse ne se termine pas par « .m3u8 ».",
+            "Quand seule une qualité est repérée, Will of D cherche la liste complète à ses adresses habituelles, et réessaie avec les cookies du serveur vidéo si celui-ci refuse.",
+            "Une seule qualité trouvée : un conseil s'affiche pour faire apparaître les autres depuis le lecteur du site."
+        )
+    ),
+    Version(
         "1.5.0",
         listOf(
             "Téléchargements encore plus rapides : une vidéo classique est découpée en petits blocs récupérés par 16 connexions à la fois et écrits directement à leur place (plus d'assemblage final) ; une connexion lente ne retarde plus la fin.",

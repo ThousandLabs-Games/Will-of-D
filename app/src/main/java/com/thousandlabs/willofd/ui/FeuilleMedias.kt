@@ -296,8 +296,8 @@ private fun DialoguePreparation(o: Onglet, p: Preparation, onAnnuler: () -> Unit
                             Text("Recherche des qualités disponibles…", style = MaterialTheme.typography.bodySmall)
                         }
                         opts.size == 1 -> Text(
-                            if (opts[0].hauteur > 0) "Le site ne propose qu'une qualité : ${opts[0].libelle}."
-                            else "Le site ne propose qu'une seule qualité pour cette vidéo.",
+                            (if (opts[0].hauteur > 0) "Une seule qualité trouvée : ${opts[0].libelle}." else "Une seule qualité trouvée pour cette vidéo.") +
+                                " Astuce : lancez la lecture, choisissez la meilleure qualité dans le lecteur du site, puis rouvrez les téléchargements.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

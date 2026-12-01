@@ -481,7 +481,12 @@ object Navigateur {
 
     private fun ajouterMedia(o: Onglet, m: MediaDetecte) {
         principal.post {
-            if (o.medias.any { it.url.substringBefore('?') == m.url.substringBefore('?') && it.genre == m.genre }) return@post
+            val i = o.medias.indexOfFirst { it.url.substringBefore('?') == m.url.substringBefore('?') && it.genre == m.genre }
+            if (i >= 0) {
+                // Même fichier déjà repéré : on garde seulement la hauteur annoncée par le lecteur si on ne la connaissait pas.
+                if (o.medias[i].hauteur == 0 && m.hauteur > 0) o.medias[i] = o.medias[i].copy(hauteur = m.hauteur)
+                return@post
+            }
             o.medias.add(0, m)
             while (o.medias.size > 30) o.medias.removeAt(o.medias.lastIndex)
         }
@@ -520,8 +525,10 @@ object Navigateur {
                 return
             }
             if (!url.startsWith("https://") && !url.startsWith("http://")) return
-            val genre = Detection.classer(url) ?: GenreMedia.DIRECT
-            Navigateur.ajouterMedia(o, MediaDetecte(url, genre, origine, "", titre.ifBlank { o.titre }))
+            // « hls » : liste de lecture reconnue à son contenu (adresse sans « .m3u8 ») ; « element:720 » : source étiquetée par le lecteur.
+            val hauteur = type.substringAfter("element:", "").toIntOrNull()?.takeIf { it in 100..4320 } ?: 0
+            val genre = if (type == "hls") GenreMedia.HLS else Detection.classer(url) ?: GenreMedia.DIRECT
+            Navigateur.ajouterMedia(o, MediaDetecte(url, genre, origine, "", titre.ifBlank { o.titre }, hauteur = hauteur))
         }
 
         @JavascriptInterface

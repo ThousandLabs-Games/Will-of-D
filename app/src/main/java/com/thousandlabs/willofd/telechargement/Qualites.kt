@@ -50,9 +50,24 @@ object Qualites {
 
     // ------------------------------------------------------------------ HLS
 
-    private fun lire(url: String, referer: String, origine: String, agent: String, prive: Boolean): String? = runCatching {
-        Reseau.lireTexte(url, referer.ifBlank { null }, origine.ifBlank { null }, agent, prive = prive)
-    }.getOrNull()?.takeIf { it.trimStart().startsWith("#EXTM3U") }
+    private fun lire(url: String, referer: String, origine: String, agent: String, prive: Boolean): String? {
+        fun essai(cookiesDuSite: Boolean) = runCatching {
+            Reseau.lireTexte(url, referer.ifBlank { null }, origine.ifBlank { null }, agent, prive = prive, cookiesDuSite = cookiesDuSite)
+        }.getOrNull()?.takeIf { it.trimStart().startsWith("#EXTM3U") }
+        // Certains serveurs vidéo refusent la liste sans leurs propres cookies : second essai avec ceux-ci.
+        return essai(false) ?: essai(true)
+    }
+
+    /** Adresses habituelles de la liste principale, à côté d'une liste d'une seule qualité (…/720/index.m3u8 → …/master.m3u8). */
+    private fun principalesProbables(url: String): List<String> {
+        val chemin = url.substringBefore('?')
+        val requete = url.removePrefix(chemin)
+        val dossier = chemin.substringBeforeLast('/')
+        val parent = dossier.substringBeforeLast('/')
+        val noms = listOf("master.m3u8", "playlist.m3u8", "index.m3u8")
+        return (noms.map { "$dossier/$it$requete" } + if (parent.count { it == '/' } >= 3) noms.take(2).map { "$parent/$it$requete" } else emptyList())
+            .filter { it.substringBefore('?') != chemin }
+    }
 
     private fun hls(m: MediaDetecte, autres: List<MediaDetecte>, agent: String, prive: Boolean): List<OptionQualite> {
         val origine = origineDe(m.origine)
@@ -73,6 +88,13 @@ object Qualites {
             if (meilleure.isEmpty()) meilleure = v
         }
         if (meilleure.isNotEmpty()) return meilleure
+        // Aucune liste principale repérée sur la page : on essaie ses adresses habituelles.
+        for (essai in principalesProbables(m.url)) {
+            val t = lire(essai, m.referer, origine, agent, prive) ?: continue
+            if (!t.contains("#EXT-X-STREAM-INF")) continue
+            val v = variantes(t, essai, m.referer, origine)
+            if (v.size > 1) return v
+        }
         return listOf(OptionQualite(m.url, GenreMedia.HLS, hauteurDansAdresse(m.url), 0, m.referer, origine))
     }
 
@@ -93,11 +115,18 @@ object Qualites {
     private fun directs(m: MediaDetecte, autres: List<MediaDetecte>, agent: String, prive: Boolean): List<OptionQualite> {
         val origine = origineDe(m.origine)
         val liste = ArrayList<OptionQualite>()
-        liste.add(OptionQualite(m.url, GenreMedia.DIRECT, hauteurDansAdresse(m.url), 0, m.referer, origine))
-        // Autres fichiers de la même vidéo sur la page (le site en propose souvent plusieurs tailles).
-        autres.filter { it.genre == GenreMedia.DIRECT && it.url != m.url && it.hote == m.hote }.take(6).forEach {
-            val h = hauteurDansAdresse(it.url)
+        liste.add(OptionQualite(m.url, GenreMedia.DIRECT, m.hauteur.takeIf { it > 0 } ?: hauteurDansAdresse(m.url), 0, m.referer, origine))
+        // Autres fichiers de la même vidéo sur la page (le site en propose souvent plusieurs tailles),
+        // y compris les sources étiquetées par le lecteur (« 480p », « 720p »…), même sur un autre serveur.
+        autres.filter { it.genre == GenreMedia.DIRECT && it.url != m.url && (it.hote == m.hote || it.hauteur > 0) }.take(10).forEach {
+            val h = it.hauteur.takeIf { x -> x > 0 } ?: hauteurDansAdresse(it.url)
             if (h > 0) liste.add(OptionQualite(it.url, GenreMedia.DIRECT, h, 0, it.referer, origineDe(it.origine)))
+        }
+        // Le lecteur a annoncé plusieurs sources HLS : on les propose aussi (meilleure qualité possible).
+        autres.filter { it.genre == GenreMedia.HLS && it.referer == m.referer }.take(3).forEach { a ->
+            val o2 = origineDe(a.origine)
+            val t = lire(a.url, a.referer, o2, agent, prive) ?: return@forEach
+            if (t.contains("#EXT-X-STREAM-INF")) liste.addAll(variantes(t, a.url, a.referer, o2))
         }
         // Adresse qui trahit sa hauteur (« 360p », « _360. », « /360/ ») : on essaie les qualités supérieures.
         val h = hauteurDansAdresse(m.url)
