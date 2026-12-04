@@ -181,7 +181,7 @@ object Telechargeur {
                 MoteurPages.telecharger(t, dossier, avance).also { basseDefinition = it.basseDefinition }.noms
             } else when (t.genreMedia) {
                 GenreMedia.HLS -> listOf(MoteurHls.telecharger(t, dossier, avance))
-                GenreMedia.DASH -> throw RefusSite("Les flux DASH ne sont pas pris en charge : lancez la lecture, puis choisissez un autre flux s'il apparaît.")
+                GenreMedia.DASH -> listOf(MoteurDash.telecharger(t, dossier, avance))
                 else -> listOf(MoteurDirect.telecharger(t, dossier, avance))
             }
             Depot.publier(

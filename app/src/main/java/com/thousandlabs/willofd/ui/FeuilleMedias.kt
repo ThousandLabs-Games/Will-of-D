@@ -1,6 +1,8 @@
 package com.thousandlabs.willofd.ui
 
 import com.thousandlabs.willofd.telechargement.Qualites
+import com.thousandlabs.willofd.telechargement.TriMedias
+import com.thousandlabs.willofd.telechargement.MoteurHls
 import com.thousandlabs.willofd.telechargement.OptionQualite
 import androidx.compose.foundation.horizontalScroll
 import kotlinx.coroutines.withContext
@@ -129,29 +131,26 @@ fun FeuilleMedias(o: Onglet, onFermer: () -> Unit, aller: (Destination) -> Unit)
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                videos.forEach { m ->
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 6.dp)) {
-                        Icon(Icons.Outlined.Movie, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Spacer(Modifier.width(12.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(m.libelle, style = MaterialTheme.typography.bodyMedium)
-                            Text(
-                                listOfNotNull(
-                                    m.hote.ifBlank { null },
-                                    m.nomFichier.ifBlank { null },
-                                    m.taille.takeIf { it > 0 }?.let { Formats.taille(it) }
-                                ).joinToString(" · "),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        TextButton(
-                            onClick = { preparation = Preparation.Video(m) },
-                            enabled = m.genre != GenreMedia.DASH && !o.drm
-                        ) { Text("Télécharger") }
+                // Tri : la vraie vidéo d'abord ; publicités, aperçus et morceaux d'un même flux rangés à part.
+                var organisation by remember(videos) { mutableStateOf<TriMedias.Organisation?>(null) }
+                var voirAutres by remember { mutableStateOf(false) }
+                LaunchedEffect(videos) {
+                    organisation = withContext(Dispatchers.IO) {
+                        runCatching { TriMedias.organiser(videos, Confidentialite.agent(o.ordinateur), o.prive) }.getOrNull()
                     }
+                }
+                val org = organisation
+                val principales = org?.principales ?: videos
+                val secondaires = org?.secondaires.orEmpty()
+                principales.forEach { m -> LigneMedia(m, !o.drm) { preparation = Preparation.Video(m) } }
+                if (secondaires.isNotEmpty()) {
+                    TextButton(onClick = { voirAutres = !voirAutres }) {
+                        Text(
+                            (if (voirAutres) "Masquer" else "Afficher") +
+                                " les autres éléments repérés (${secondaires.size}) : publicités, aperçus ou morceaux de la même vidéo"
+                        )
+                    }
+                    if (voirAutres) secondaires.forEach { m -> LigneMedia(m, !o.drm, discret = true) { preparation = Preparation.Video(m) } }
                 }
 
                 Spacer(Modifier.height(14.dp))
@@ -268,13 +267,19 @@ private fun DialoguePreparation(o: Onglet, p: Preparation, onAnnuler: () -> Unit
     val autres = remember(p) { o.medias.toList() }
     var options by remember(p) { mutableStateOf<List<OptionQualite>?>(null) }
     var choisie by remember(p) { mutableStateOf<OptionQualite?>(null) }
+    var raisonUnique by remember(p) { mutableStateOf<String?>(null) }
+    var audioChoisi by remember(p) { mutableStateOf<String?>(null) }
     if (media != null) {
         LaunchedEffect(p) {
-            val r = withContext(Dispatchers.IO) { Qualites.analyser(media, autres, Confidentialite.agent(o.ordinateur), o.prive) }
-            options = r
-            choisie = Qualites.parDefaut(r)
+            val r = withContext(Dispatchers.IO) { Qualites.analyserAvecRaison(media, autres, Confidentialite.agent(o.ordinateur), o.prive) }
+            options = r.options
+            raisonUnique = r.raison
+            choisie = Qualites.parDefaut(r.options)
         }
     }
+    // Son servi à part : piste par défaut, ou celle choisie (langue).
+    val pistesSon = choisie?.audios.orEmpty()
+    val sonRetenu = pistesSon.firstOrNull { it.url == audioChoisi } ?: MoteurHls.audioParDefaut(pistesSon)
 
     AlertDialog(
         onDismissRequest = onAnnuler,
@@ -311,8 +316,8 @@ private fun DialoguePreparation(o: Onglet, p: Preparation, onAnnuler: () -> Unit
                             Text("Recherche des qualités disponibles…", style = MaterialTheme.typography.bodySmall)
                         }
                         opts.size == 1 -> Text(
-                            (if (opts[0].hauteur > 0) "Une seule qualité trouvée : ${opts[0].libelle}." else "Une seule qualité trouvée pour cette vidéo.") +
-                                " Astuce : lancez la lecture, choisissez la meilleure qualité dans le lecteur du site, puis rouvrez les téléchargements.",
+                            (if (opts[0].hauteur > 0) "Une seule qualité trouvée : ${opts[0].libelle}. " else "Une seule qualité trouvée pour cette vidéo. ") +
+                                (raisonUnique ?: ""),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -325,6 +330,28 @@ private fun DialoguePreparation(o: Onglet, p: Preparation, onAnnuler: () -> Unit
                             }
                         }
                     }
+                }
+                if (!pages && pistesSon.size > 1) {
+                    Text("Son", style = MaterialTheme.typography.labelLarge)
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.horizontalScroll(rememberScrollState())
+                    ) {
+                        pistesSon.forEach { s ->
+                            FilterChip(
+                                selected = sonRetenu == s,
+                                onClick = { audioChoisi = s.url },
+                                label = { Text(listOf(s.libelle, s.langue.uppercase()).filter { it.isNotBlank() }.distinct().joinToString(" · ")) }
+                            )
+                        }
+                    }
+                }
+                if (!pages && pistesSon.isNotEmpty()) {
+                    Text(
+                        "Sur ce site, l'image et le son sont servis séparément : Will of D télécharge les deux puis les réunit en un seul fichier.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
                 if (pages) {
                     Text("Sens de lecture", style = MaterialTheme.typography.labelLarge)
@@ -365,7 +392,10 @@ private fun DialoguePreparation(o: Onglet, p: Preparation, onAnnuler: () -> Unit
                 )
                 val t = when (p) {
                     is Preparation.Video -> choisie?.let { q ->
-                        commun.copy(url = q.url, genreMedia = q.genre, referer = q.referer.ifBlank { urlPage }, origine = q.origine)
+                        commun.copy(
+                            url = q.url, genreMedia = q.genre, referer = q.referer.ifBlank { urlPage }, origine = q.origine,
+                            piste = q.piste, audio = sonRetenu?.url.orEmpty()
+                        )
                     } ?: commun.copy(
                         url = p.media.url,
                         genreMedia = p.media.genre,
@@ -385,4 +415,31 @@ private fun DialoguePreparation(o: Onglet, p: Preparation, onAnnuler: () -> Unit
         },
         dismissButton = { TextButton(onClick = onAnnuler) { Text("Annuler") } }
     )
+}
+
+@Composable
+private fun LigneMedia(m: MediaDetecte, actif: Boolean, discret: Boolean = false, onTelecharger: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 6.dp)) {
+        Icon(
+            Icons.Outlined.Movie,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (discret) 0.5f else 1f)
+        )
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(m.libelle, style = MaterialTheme.typography.bodyMedium, color = if (discret) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface)
+            Text(
+                listOfNotNull(
+                    m.hote.ifBlank { null },
+                    m.nomFichier.ifBlank { null },
+                    m.taille.takeIf { it > 0 }?.let { Formats.taille(it) }
+                ).joinToString(" · "),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        TextButton(onClick = onTelecharger, enabled = actif) { Text("Télécharger") }
+    }
 }

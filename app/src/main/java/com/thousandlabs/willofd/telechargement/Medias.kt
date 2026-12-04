@@ -21,7 +21,7 @@ data class MediaDetecte(
     val libelle: String
         get() = when (genre) {
             GenreMedia.HLS -> "Flux vidéo HLS"
-            GenreMedia.DASH -> "Flux vidéo DASH (non pris en charge)"
+            GenreMedia.DASH -> "Flux vidéo DASH"
             GenreMedia.FLUX -> "Flux du lecteur"
             GenreMedia.DIRECT -> {
                 val ext = url.substringBefore('?').substringAfterLast('.', "").uppercase().take(4)

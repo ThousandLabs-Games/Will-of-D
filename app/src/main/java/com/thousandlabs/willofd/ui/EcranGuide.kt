@@ -115,6 +115,9 @@ private val GUIDE = listOf(
             "Touchez le bouton rond flottant sur la page : il se colore et affiche le nombre de vidéos repérées.",
             "Choisissez la vidéo, vérifiez le titre, la série et le numéro d'épisode, puis « Télécharger ».",
             "Choisissez aussi la qualité (1080p, 720p, 480p…) : la qualité proposée suit le réglage « Qualité vidéo proposée » (720p au maximum par défaut).",
+            "Si le site propose plusieurs sons (VO, VF…), choisissez-le sous « Son ». Quand l'image et le son sont servis séparément, Will of D télécharge les deux et les réunit en un seul fichier.",
+            "Vidéos HLS et DASH prises en charge. Si une seule qualité est trouvée, la raison s'affiche juste en dessous.",
+            "La vraie vidéo apparaît en premier. Publicités, aperçus et morceaux de la même vidéo sont rangés sous « Afficher les autres éléments repérés ».",
             "Si le site propose son propre lien de téléchargement, Will of D le prend en charge directement.",
             "Les vidéos protégées par DRM (plateformes payantes) ne peuvent pas être téléchargées."
         )
@@ -227,6 +230,16 @@ private val GUIDE = listOf(
 private class Version(val numero: String, val points: List<String>)
 
 private val NOUVEAUTES = listOf(
+    Version(
+        "1.9.0",
+        listOf(
+            "Toutes les qualités, comme dans Aloha : sur les sites qui servent l'image et le son séparément (cas fréquent), Will of D propose désormais chaque qualité, télécharge l'image et le son, puis les réunit en un seul fichier MP4, sans perte.",
+            "Choix du son quand le site en propose plusieurs (version originale, version française…).",
+            "Vidéos DASH (fichiers .mpd) prises en charge : choix de la qualité, image et son réunis.",
+            "Quand une seule qualité est trouvée, la raison exacte s'affiche (accès refusé, lecteur qui n'a chargé qu'une qualité…).",
+            "Liste des vidéos repérées plus claire : la vraie vidéo d'abord ; publicités, aperçus et morceaux de la même vidéo (chaque qualité, piste de son) sont rangés à part, sous « Afficher les autres éléments repérés »."
+        )
+    ),
     Version(
         "1.8.0",
         listOf(

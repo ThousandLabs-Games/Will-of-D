@@ -22,6 +22,10 @@ data class Tache(
     val genreMedia: GenreMedia = GenreMedia.DIRECT,
     val referer: String = "",
     val origine: String = "",
+    /** Son servi à part : liste HLS de la piste de son, ou identifiant de la piste DASH ; vide sinon. */
+    val audio: String = "",
+    /** DASH : identifiant de la qualité d'image choisie. */
+    val piste: String = "",
     // Pages
     val images: List<String> = emptyList(),
     /** Pages : pour chaque planche, ses autres versions connues (comparées au téléchargement). */
@@ -46,7 +50,7 @@ data class Tache(
     fun versJson(): JSONObject = JSONObject().apply {
         put("id", id); put("pages", pages); put("titre", titre); put("serie", serie); put("numero", numero)
         put("partie", partie); put("cle_serie", cleSerie); put("cle_element", cleElement); put("sens", sens)
-        put("agent", agent); put("url", url); put("genre", genreMedia.name); put("referer", referer); put("origine", origine)
+        put("agent", agent); put("url", url); put("genre", genreMedia.name); put("referer", referer); put("origine", origine); put("audio", audio); put("piste", piste)
         put("images", JSONArray(images)); put("variantes", JSONArray(variantes.map { JSONArray(it) })); put("page", pageUrl); put("onglet", ongletId); put("prive", prive)
         put("incomplet_ok", accepterIncomplet); put("remplace", remplace); put("manquantes", manquantes)
         put("etat", etat.name); put("progression", progression.toDouble()); put("octets", octets); put("detail", detail); put("cree", cree)
@@ -71,6 +75,8 @@ data class Tache(
                 genreMedia = runCatching { GenreMedia.valueOf(o.optString("genre")) }.getOrDefault(GenreMedia.DIRECT),
                 referer = o.optString("referer"),
                 origine = o.optString("origine"),
+                audio = o.optString("audio"),
+                piste = o.optString("piste"),
                 images = List(im.length()) { im.getString(it) },
                 variantes = List(va.length()) { k ->
                     val l = va.optJSONArray(k) ?: JSONArray()

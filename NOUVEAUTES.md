@@ -1,3 +1,11 @@
+## Will of D 1.9.0
+
+- Toutes les qualités, comme dans Aloha : sur les sites qui servent l'image et le son séparément (cas fréquent), Will of D propose désormais chaque qualité, télécharge l'image et le son, puis les réunit en un seul fichier MP4, sans perte.
+- Choix du son quand le site en propose plusieurs (version originale, version française…).
+- Vidéos DASH (fichiers .mpd) prises en charge : choix de la qualité, image et son réunis.
+- Quand une seule qualité est trouvée, la raison exacte s'affiche (accès refusé, lecteur qui n'a chargé qu'une qualité…).
+- Liste des vidéos repérées plus claire : la vraie vidéo d'abord ; publicités, aperçus et morceaux de la même vidéo (chaque qualité, piste de son) sont rangés à part, sous « Afficher les autres éléments repérés ».
+
 ## Will of D 1.8.0
 
 - Visionneuse intégrée : touchez un téléchargement terminé pour le regarder dans Will of D (planches avec leurs dimensions réelles, ou vidéo avec sa résolution) avant de l'envoyer à Rio Poneglyph.

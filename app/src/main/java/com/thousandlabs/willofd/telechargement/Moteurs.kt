@@ -374,8 +374,13 @@ object MoteurHls {
     private const val MORCEAUX_SIMULTANES = 12
 
     private class Variante(val url: String, val bande: Long, val hauteur: Int, val audio: String?)
-    private class Cle(val methode: String, val uri: String?, val iv: ByteArray?)
-    private class Segment(val url: String, val cle: Cle?, val sequence: Long, val plage: String?)
+    internal class Cle(val methode: String, val uri: String?, val iv: ByteArray?)
+    internal class Segment(val url: String, val cle: Cle?, val sequence: Long, val plage: String?)
+
+    /** Piste de son proposée à part par une liste principale (EXT-X-MEDIA TYPE=AUDIO). */
+    class PisteAudio(val url: String, val langue: String, val nom: String, val parDefaut: Boolean, val groupe: String) {
+        val libelle: String get() = nom.ifBlank { langue.ifBlank { "Son" } }
+    }
 
     private fun attributs(ligne: String): Map<String, String> {
         val r = HashMap<String, String>()
@@ -389,52 +394,64 @@ object MoteurHls {
         return ByteArray(16) { i -> s.substring(i * 2, i * 2 + 2).toInt(16).toByte() }
     }
 
-    class VarianteHls(val url: String, val bande: Long, val hauteur: Int)
+    /** Qualité d'une liste principale ; [audios] : pistes de son à télécharger à part (vide si le son est dans l'image). */
+    class VarianteHls(val url: String, val bande: Long, val hauteur: Int, val audios: List<PisteAudio> = emptyList())
 
-    /** Qualités d'une liste principale HLS dont l'image et le son sont réunis (les autres donneraient une vidéo muette). */
-    fun variantesMuxees(texte: String, base: String): List<VarianteHls> {
-        val lignes = texte.lines().map { it.trim() }
-        val audiosExternes = HashSet<String>()
-        lignes.filter { it.startsWith("#EXT-X-MEDIA:") }.forEach { l ->
+    /** Pistes de son externes d'une liste principale, par groupe. */
+    fun pistesAudio(texte: String, base: String): Map<String, List<PisteAudio>> {
+        val r = LinkedHashMap<String, MutableList<PisteAudio>>()
+        texte.lines().map { it.trim() }.filter { it.startsWith("#EXT-X-MEDIA:") }.forEach { l ->
             val a = attributs(l)
-            if (a["TYPE"] == "AUDIO" && !a["URI"].isNullOrBlank()) a["GROUP-ID"]?.let { audiosExternes.add(it) }
-        }
-        val r = ArrayList<VarianteHls>()
-        for (i in lignes.indices) {
-            if (!lignes[i].startsWith("#EXT-X-STREAM-INF")) continue
-            val a = attributs(lignes[i])
-            if (a["AUDIO"] != null && a["AUDIO"] in audiosExternes) continue
-            val uri = lignes.drop(i + 1).firstOrNull { it.isNotEmpty() && !it.startsWith("#") } ?: continue
-            val hauteur = a["RESOLUTION"]?.substringAfter('x')?.toIntOrNull() ?: 0
-            r.add(VarianteHls(resoudre(base, uri), a["BANDWIDTH"]?.toLongOrNull() ?: 0L, hauteur))
+            val uri = a["URI"]
+            if (a["TYPE"] == "AUDIO" && !uri.isNullOrBlank()) {
+                val g = a["GROUP-ID"] ?: ""
+                r.getOrPut(g) { ArrayList() }.add(
+                    PisteAudio(resoudre(base, uri), a["LANGUAGE"].orEmpty(), a["NAME"].orEmpty(), a["DEFAULT"] == "YES", g)
+                )
+            }
         }
         return r
     }
 
-    private fun choisirVariante(texte: String, base: String): String {
+    /**
+     * Toutes les qualités d'une liste principale HLS. Quand le son est servi à part (cas fréquent des sites récents),
+     * la qualité porte ses pistes de son : image et son seront téléchargés puis réunis.
+     */
+    fun variantes(texte: String, base: String): List<VarianteHls> {
         val lignes = texte.lines().map { it.trim() }
-        val audiosExternes = HashSet<String>()
-        lignes.filter { it.startsWith("#EXT-X-MEDIA:") }.forEach { l ->
-            val a = attributs(l)
-            if (a["TYPE"] == "AUDIO" && !a["URI"].isNullOrBlank()) a["GROUP-ID"]?.let { audiosExternes.add(it) }
-        }
-        val variantes = ArrayList<Variante>()
+        val audios = pistesAudio(texte, base)
+        val r = ArrayList<VarianteHls>()
         for (i in lignes.indices) {
             if (!lignes[i].startsWith("#EXT-X-STREAM-INF")) continue
             val a = attributs(lignes[i])
             val uri = lignes.drop(i + 1).firstOrNull { it.isNotEmpty() && !it.startsWith("#") } ?: continue
+            // Variante sans image (son seul) : écartée.
+            val codecs = a["CODECS"].orEmpty()
+            if (codecs.isNotEmpty() && !Regex("(?i)avc|hvc|hev|vp0?9|av01|mp4v|dvh").containsMatchIn(codecs) && a["RESOLUTION"] == null) continue
             val hauteur = a["RESOLUTION"]?.substringAfter('x')?.toIntOrNull() ?: 0
-            variantes.add(Variante(resoudre(base, uri), a["BANDWIDTH"]?.toLongOrNull() ?: 0L, hauteur, a["AUDIO"]))
+            val pistes = a["AUDIO"]?.let { audios[it] }.orEmpty()
+            r.add(VarianteHls(resoudre(base, uri), a["BANDWIDTH"]?.toLongOrNull() ?: 0L, hauteur, pistes))
         }
-        if (variantes.isEmpty()) throw RefusSite("Flux vidéo vide.")
-        val muxees = variantes.filter { it.audio == null || it.audio !in audiosExternes }
-        if (muxees.isEmpty()) throw RefusSite("Ce flux sépare l'image et le son : il n'est pas encore pris en charge. Essayez un autre lecteur ou un autre site.")
-        val plafond = Reglages.plafondQualite()
-        val possibles = muxees.filter { it.hauteur == 0 || it.hauteur <= plafond }.ifEmpty { listOf(muxees.minBy { it.bande }) }
-        return possibles.maxBy { it.bande }.url
+        return r
     }
 
-    private fun lireSegments(texte: String, base: String): Pair<List<Segment>, String?> {
+    /** Ancienne interface : qualités utilisables (image et son, réunis ou à réunir). */
+    fun variantesMuxees(texte: String, base: String): List<VarianteHls> = variantes(texte, base)
+
+    /** Piste de son retenue par défaut : celle marquée par défaut, sinon la première. */
+    fun audioParDefaut(pistes: List<PisteAudio>): PisteAudio? = pistes.firstOrNull { it.parDefaut } ?: pistes.firstOrNull()
+
+    /** Qualité retenue selon le plafond réglé, avec sa piste de son à part s'il y en a une. */
+    private fun choisirVariante(texte: String, base: String): Pair<String, String?> {
+        val variantes = variantes(texte, base)
+        if (variantes.isEmpty()) throw RefusSite("Flux vidéo vide.")
+        val plafond = Reglages.plafondQualite()
+        val possibles = variantes.filter { it.hauteur == 0 || it.hauteur <= plafond }.ifEmpty { listOf(variantes.minBy { it.bande }) }
+        val v = possibles.maxBy { it.bande }
+        return v.url to audioParDefaut(v.audios)?.url
+    }
+
+    internal fun lireSegments(texte: String, base: String): Pair<List<Segment>, String?> {
         val lignes = texte.lines().map { it.trim() }
         if (lignes.any { it.startsWith("#EXT-X-KEY") && (it.contains("SAMPLE-AES") || it.contains("com.widevine") || it.contains("com.apple.streamingkeydelivery")) }) {
             throw RefusSite("Cette vidéo est protégée (DRM) : son téléchargement est impossible.")
@@ -505,6 +522,8 @@ object MoteurHls {
 
     private suspend fun telechargerFlux(t: Tache, dossier: File, avance: Avancement): String {
         avance(null, 0L, "Lecture du flux vidéo")
+        // Téléchargement commencé avec une version précédente : ses morceaux sont repris.
+        File(dossier, "morceaux").takeIf { it.isDirectory }?.renameTo(File(dossier, "morceaux-image"))
         var url = t.url
         // Liste du flux : on essaie les façons de se présenter jusqu'à recevoir une vraie liste HLS.
         var texte = ""
@@ -527,14 +546,66 @@ object MoteurHls {
             if (texte.trimStart().startsWith("<")) throw PageRecue(texte, url)
             throw RefusSite("Le flux n'est pas lisible (liste HLS attendue).")
         }
+        // Son servi à part : choisi avant le téléchargement, ou retenu ici avec la qualité.
+        var audio: String? = t.audio.ifBlank { null }
         if (texte.contains("#EXT-X-STREAM-INF")) {
-            url = choisirVariante(texte, url)
+            val (v, son) = choisirVariante(texte, url)
+            url = v
+            if (audio == null) audio = son
             texte = Reseau.lireTexte(url, a.referer, a.origine, t.agent, prive = t.prive, cookiesDuSite = a.cookiesDuSite)
         }
         val (segments, init) = lireSegments(texte, url)
+        val avecSon = audio != null
+        val image = telechargerSegments(
+            t, a, segments, init, dossier, "image", ts = init == null,
+            libelle = if (avecSon) "Image" else "Morceau", debut = 0f, part = if (avecSon) 0.8f else 1f, avance = avance
+        )
+        if (audio == null) {
+            val nom = "video." + image.extension
+            if (!image.renameTo(File(dossier, nom))) throw IOException("assemblage impossible")
+            return nom
+        }
+        val texteSon = Reseau.lireTexte(audio, a.referer, a.origine, t.agent, prive = t.prive, cookiesDuSite = a.cookiesDuSite)
+        if (!texteSon.trimStart().startsWith("#EXTM3U")) throw RefusSite("La piste de son n'est pas lisible.")
+        val (segmentsSon, initSon) = lireSegments(texteSon, audio)
+        // Son « emballé » (morceaux AAC, MP3…) : jamais traité comme du TS.
+        val emballe = Regex("(?i)\\.(aac|mp3|ac3|ec3)(\\?|$)").containsMatchIn(segmentsSon.first().url)
+        val son = telechargerSegments(
+            t, a, segmentsSon, initSon, dossier, "son", ts = initSon == null && !emballe,
+            libelle = "Son", debut = 0.8f, part = 0.15f, avance = avance, extension = if (emballe) "aac" else null
+        )
+        return reunir(image, son, dossier, avance)
+    }
+
+    /** Réunit l'image et le son en « video.mp4 » ; les pistes séparées sont ensuite effacées. */
+    internal fun reunir(image: File, son: File, dossier: File, avance: Avancement): String {
+        val total = image.length() + son.length()
+        verifierEspace(dossier, total)
+        val sortie = File(dossier, "video.mp4.part")
+        sortie.delete()
+        avance(0.95f, total, "Assemblage de l'image et du son")
+        Assemblage.fusionner(image, son, sortie) { f -> avance(0.95f + 0.05f * f, total, "Assemblage de l'image et du son") }
+        val nom = "video.mp4"
+        if (!sortie.renameTo(File(dossier, nom))) throw IOException("assemblage impossible")
+        image.delete()
+        son.delete()
+        return nom
+    }
+
+    /**
+     * Télécharge une liste de morceaux (12 à la fois, connexions réutilisées, reprise après coupure) et les assemble
+     * dans « [nom].ts » ou « [nom].mp4 ». Un fichier déjà assemblé lors d'un essai précédent est repris tel quel.
+     */
+    internal suspend fun telechargerSegments(
+        t: Tache, a: Acces, segments: List<Segment>, init: String?, dossier: File, nom: String, ts: Boolean,
+        libelle: String, debut: Float, part: Float, avance: Avancement, extension: String? = null
+    ): File {
+        val ext = extension ?: if (init != null || !ts) "mp4" else "ts"
+        val fini = File(dossier, "$nom.$ext")
+        if (fini.isFile && fini.length() > 0 && !File(dossier, "morceaux-$nom").exists()) return fini
         // Liste piégée (des millions de morceaux) : refusée.
         if (segments.isEmpty() || segments.size > 50_000) throw RefusSite("Flux vidéo anormal : téléchargement refusé.")
-        val morceaux = File(dossier, "morceaux").apply { mkdirs() }
+        val morceaux = File(dossier, "morceaux-$nom").apply { mkdirs() }
         val cles = ConcurrentHashMap<String, ByteArray>()
         val faits = AtomicInteger(morceaux.listFiles()?.count { it.name.endsWith(".seg") } ?: 0)
         val octets = AtomicLong(morceaux.listFiles()?.filter { it.name.endsWith(".seg") }?.sumOf { it.length() } ?: 0L)
@@ -542,7 +613,6 @@ object MoteurHls {
         var erreur: Throwable? = null
 
         coroutineScope {
-            // 12 morceaux à la fois, sur des connexions réutilisées.
             repeat(MORCEAUX_SIMULTANES) {
                 launch {
                     while (erreur == null) {
@@ -562,14 +632,14 @@ object MoteurHls {
                                     if (cle.size != 16) throw RefusSite("Clé du flux refusée par le site.")
                                     donnees = dechiffrer(donnees, cle, k.iv ?: ivSequence(s.sequence))
                                 }
-                                if (init == null) donnees = nettoyerTs(donnees)
+                                if (ts) donnees = nettoyerTs(donnees)
                                 if (i % 200 == 0) verifierEspace(dossier, 0L)
                                 val tmp = File(morceaux, "%06d.part".format(i))
                                 tmp.writeBytes(donnees)
                                 if (!tmp.renameTo(fichier)) throw IOException("écriture impossible")
                                 octets.addAndGet(donnees.size.toLong())
                                 val n = faits.incrementAndGet()
-                                avance(n.toFloat() / segments.size, octets.get(), "Morceau $n sur ${segments.size}")
+                                avance(debut + part * n / segments.size, octets.get(), "$libelle : morceau $n sur ${segments.size}")
                                 break
                             } catch (e: RefusSite) {
                                 if (++essai >= 3) { erreur = e; break }
@@ -585,9 +655,8 @@ object MoteurHls {
         }
         erreur?.let { throw it }
 
-        avance(1f, octets.get(), "Assemblage de la vidéo")
-        val ext = if (init != null) "mp4" else "ts"
-        val sortie = File(dossier, "video.$ext.part")
+        avance(debut + part, octets.get(), "Assemblage : $libelle")
+        val sortie = File(dossier, "$nom.$ext.part")
         verifierEspace(dossier, octets.get())
         FileOutputStream(sortie).use { out ->
             if (init != null) out.write(Reseau.lireOctets(init, a.referer, a.origine, t.agent, prive = t.prive, cookiesDuSite = a.cookiesDuSite))
@@ -598,10 +667,9 @@ object MoteurHls {
             out.flush()
             out.fd.sync()
         }
-        val nom = "video.$ext"
-        if (!sortie.renameTo(File(dossier, nom))) throw IOException("assemblage impossible")
+        if (!sortie.renameTo(fini)) throw IOException("assemblage impossible")
         morceaux.deleteRecursively()
-        return nom
+        return fini
     }
 }
 

@@ -4,7 +4,13 @@ import com.thousandlabs.willofd.donnees.Reglages
 import java.net.URL
 
 /** Qualité proposée au téléchargement : adresse à télécharger, genre, hauteur d'image (0 si inconnue), débit. */
-data class OptionQualite(val url: String, val genre: GenreMedia, val hauteur: Int, val bande: Long, val referer: String, val origine: String) {
+data class OptionQualite(
+    val url: String, val genre: GenreMedia, val hauteur: Int, val bande: Long, val referer: String, val origine: String,
+    /** DASH : identifiant de la qualité d'image. */
+    val piste: String = "",
+    /** Pistes de son servies à part (HLS : adresse de la liste ; DASH : identifiant) ; vide si le son est dans l'image. */
+    val audios: List<MoteurHls.PisteAudio> = emptyList()
+) {
     val libelle: String
         get() {
             val h = if (hauteur > 0) "${hauteur}p" else "Qualité du site"
@@ -24,18 +30,66 @@ object Qualites {
     fun hauteurDansAdresse(url: String): Int =
         R_HAUTEUR.findAll(url.substringBefore('?')).map { it.groupValues[1].toInt() }.lastOrNull() ?: 0
 
-    private fun origineDe(o: String): String =
+    internal fun origineDe(o: String): String =
         if (o.startsWith("http") && o.count { it == '/' } > 2) runCatching { URL(o).let { "${it.protocol}://${it.authority}" } }.getOrDefault("") else o
+
+    /** Raison affichée quand une seule qualité est trouvée (null si plusieurs). */
+    @Volatile private var raison: String? = null
+
+    /** Qualités trouvées, et la raison quand il n'y en a qu'une. Bloquant (réseau) : hors du fil principal. */
+    class ResultatQualites(val options: List<OptionQualite>, val raison: String?)
+
+    fun analyserAvecRaison(m: MediaDetecte, autres: List<MediaDetecte>, agent: String, prive: Boolean): ResultatQualites {
+        raison = null
+        val options = analyser(m, autres, agent, prive)
+        return ResultatQualites(options, if (options.size <= 1) raison ?: raisonParDefaut(m) else null)
+    }
+
+    private fun raisonParDefaut(m: MediaDetecte): String = when (m.genre) {
+        GenreMedia.DIRECT -> "Le site ne propose ce fichier qu'en une seule taille."
+        else -> "Le site n'annonce qu'une seule qualité pour ce flux."
+    }
 
     /** Bloquant (réseau) : à appeler hors du fil principal. Liste triée de la meilleure à la plus faible. */
     fun analyser(m: MediaDetecte, autres: List<MediaDetecte>, agent: String, prive: Boolean): List<OptionQualite> {
         val options = when (m.genre) {
             GenreMedia.HLS -> runCatching { hls(m, autres, agent, prive) }.getOrDefault(emptyList())
             GenreMedia.DIRECT -> runCatching { directs(m, autres, agent, prive) }.getOrDefault(emptyList())
+            GenreMedia.DASH -> runCatching { dash(m, agent, prive) }.getOrDefault(emptyList())
             else -> emptyList()
         }
-        val tri = options.distinctBy { it.url }.sortedWith(compareByDescending<OptionQualite> { it.hauteur }.thenByDescending { it.bande })
+        val tri = options.distinctBy { it.url + "|" + it.piste }
+            .sortedWith(compareByDescending<OptionQualite> { it.hauteur }.thenByDescending { it.bande })
         return tri.ifEmpty { listOf(OptionQualite(m.url, m.genre, hauteurDansAdresse(m.url), 0, m.referer, origineDe(m.origine))) }
+    }
+
+    // ------------------------------------------------------------------ DASH
+
+    private fun dash(m: MediaDetecte, agent: String, prive: Boolean): List<OptionQualite> {
+        val origine = origineDe(m.origine)
+        fun essai(cookiesDuSite: Boolean) = runCatching {
+            Reseau.lireTexte(m.url, m.referer.ifBlank { null }, origine.ifBlank { null }, agent, prive = prive, cookiesDuSite = cookiesDuSite)
+        }.getOrNull()?.takeIf { it.contains("<MPD") }
+        val texte = essai(false) ?: essai(true)
+        if (texte == null) {
+            raison = "Le manifeste de la vidéo n'a pas pu être lu : le site en refuse l'accès hors de son lecteur."
+            return emptyList()
+        }
+        val man = runCatching { Dash.lire(texte, m.url) }.getOrNull() ?: run {
+            raison = "Le manifeste de la vidéo est illisible."
+            return emptyList()
+        }
+        if (man.protege) { raison = "Cette vidéo est protégée (DRM) : son téléchargement est impossible."; return emptyList() }
+        if (man.direct) { raison = "Diffusion en direct : seul un épisode ou un film complet peut être téléchargé."; return emptyList() }
+        val defaut = Dash.choisirAudio(man, "")
+        val audios = man.audios
+            .groupBy { it.langue + "|" + it.nom }
+            .map { (_, l) -> l.maxBy { it.bande } }
+            .map { MoteurHls.PisteAudio(it.id, it.langue, it.nom, it == defaut, "") }
+        // Une option par hauteur d'image : la plus riche à hauteur égale.
+        return man.videos.groupBy { it.hauteur }.map { (_, l) -> l.maxBy { it.bande } }.map { r ->
+            OptionQualite(m.url, GenreMedia.DASH, r.hauteur, r.bande, m.referer, origine, piste = r.id, audios = audios)
+        }
     }
 
     /** Option proposée par défaut selon le réglage : la meilleure sous le plafond, sinon la plus faible. */
@@ -50,7 +104,7 @@ object Qualites {
 
     // ------------------------------------------------------------------ HLS
 
-    private fun lire(url: String, referer: String, origine: String, agent: String, prive: Boolean): String? {
+    internal fun lire(url: String, referer: String, origine: String, agent: String, prive: Boolean): String? {
         fun essai(cookiesDuSite: Boolean) = runCatching {
             Reseau.lireTexte(url, referer.ifBlank { null }, origine.ifBlank { null }, agent, prive = prive, cookiesDuSite = cookiesDuSite)
         }.getOrNull()?.takeIf { it.trimStart().startsWith("#EXTM3U") }
@@ -71,7 +125,10 @@ object Qualites {
 
     private fun hls(m: MediaDetecte, autres: List<MediaDetecte>, agent: String, prive: Boolean): List<OptionQualite> {
         val origine = origineDe(m.origine)
-        val texte = lire(m.url, m.referer, origine, agent, prive) ?: return emptyList()
+        val texte = lire(m.url, m.referer, origine, agent, prive) ?: run {
+            raison = "La liste du flux n'a pas pu être lue : le site en refuse l'accès hors de son lecteur."
+            return emptyList()
+        }
         if (texte.contains("#EXT-X-STREAM-INF")) return variantes(texte, m.url, m.referer, origine)
 
         // Liste d'une seule qualité : on cherche la liste principale parmi les autres flux repérés sur la page.
@@ -95,11 +152,13 @@ object Qualites {
             val v = variantes(t, essai, m.referer, origine)
             if (v.size > 1) return v
         }
+        raison = "Le lecteur du site n'a chargé qu'une seule qualité, et la liste complète n'a pas été trouvée. " +
+            "Lancez la lecture, changez la qualité dans le lecteur du site, puis rouvrez les téléchargements."
         return listOf(OptionQualite(m.url, GenreMedia.HLS, hauteurDansAdresse(m.url), 0, m.referer, origine))
     }
 
     private fun variantes(texte: String, base: String, referer: String, origine: String): List<OptionQualite> =
-        MoteurHls.variantesMuxees(texte, base).map { OptionQualite(it.url, GenreMedia.HLS, it.hauteur, it.bande, referer, origine) }
+        MoteurHls.variantes(texte, base).map { OptionQualite(it.url, GenreMedia.HLS, it.hauteur, it.bande, referer, origine, audios = it.audios) }
 
     // ------------------------------------------------------------------ Fichiers directs
 
