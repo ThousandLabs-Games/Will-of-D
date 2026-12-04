@@ -47,6 +47,7 @@ sealed interface Destination {
     data object Nouveautes : Destination
     data object APropos : Destination
     data object Icone : Destination
+    data class Visionneuse(val id: String) : Destination
     data object Quitter : Destination
 }
 
@@ -71,6 +72,10 @@ fun Racine(activite: MainActivity) {
         if (demande == "telechargements") {
             pile.clear()
             pile.add(Destination.Telechargements)
+            activite.ecranDemande.value = null
+        } else if (demande == "navigateur") {
+            // Onglets ouverts pour Rio Poneglyph : retour direct au navigateur.
+            pile.clear()
             activite.ecranDemande.value = null
         }
     }
@@ -103,7 +108,7 @@ fun Racine(activite: MainActivity) {
         when (pile.lastOrNull()) {
             null -> EcranNavigateur(aller = ::aller)
             Destination.Onglets -> EcranOnglets(onRetour = ::retour)
-            Destination.Telechargements -> EcranTelechargements(onRetour = ::retour)
+            Destination.Telechargements -> EcranTelechargements(onRetour = ::retour, onOuvrir = { aller(Destination.Visionneuse(it)) })
             Destination.Favoris -> EcranCarnet(historique = false, onRetour = ::retour)
             Destination.Historique -> EcranCarnet(historique = true, onRetour = ::retour)
             Destination.Reglages -> EcranReglages(onRetour = ::retour, aller = ::aller)
@@ -112,6 +117,7 @@ fun Racine(activite: MainActivity) {
             Destination.Nouveautes -> EcranNouveautes(onRetour = ::retour)
             Destination.APropos -> EcranAPropos(onRetour = ::retour)
             Destination.Icone -> EcranIcone(onRetour = ::retour)
+            is Destination.Visionneuse -> EcranVisionneuse((pile.last() as Destination.Visionneuse).id, onRetour = ::retour)
             Destination.Quitter -> Unit
         }
         Navigateur.pleinEcran?.let { PleinEcranVideo(activite, it) }

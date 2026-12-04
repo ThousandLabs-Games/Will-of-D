@@ -113,10 +113,11 @@ object Notifications {
             .build()
 
     @SuppressLint("MissingPermission")
-    fun termine(context: Context, titre: String, pages: Boolean, basseDefinition: Int = 0) {
+    fun termine(context: Context, titre: String, pages: Boolean, basseDefinition: Int = 0, aVerifier: Boolean = false) {
         if (!autorisees(context)) return
         // Planches que le site ne propose qu'en petite taille : on le signale, pour savoir qu'un autre site fera mieux.
-        val texte = (if (pages) "Chapitre" else "Vidéo") + " prêt pour Rio Poneglyph." +
+        val texte = (if (pages) "Chapitre" else "Vidéo") +
+            (if (aVerifier) " à vérifier dans Will of D avant l'envoi à Rio Poneglyph." else " prêt pour Rio Poneglyph.") +
             if (basseDefinition > 0) " $basseDefinition planche(s) en basse définition sur ce site : un autre site peut proposer mieux." else ""
         val n = NotificationCompat.Builder(context, CANAL_FIN)
             .setSmallIcon(R.drawable.ic_notif)

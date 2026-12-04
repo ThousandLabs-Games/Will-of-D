@@ -109,6 +109,8 @@ object Reglages {
     var contournement: Boolean get() = bool("contournement", true); set(v) = ecrire("contournement", v)
     var extractionPage: Boolean get() = bool("extraction", true); set(v) = ecrire("extraction", v)
     var petitesImages: Boolean get() = bool("petites", false); set(v) = ecrire("petites", v)
+    /** Les téléchargements terminés attendent d'être vérifiés dans Will of D avant d'aller vers Rio Poneglyph. */
+    var verifierAvantEnvoi: Boolean get() = bool("verifier_envoi", false); set(v) = ecrire("verifier_envoi", v)
     var sensPages: String get() = texte("sens", "vertical"); set(v) = ecrire("sens", v)
 
     // ---------------------------------------------------------------- Sécurité

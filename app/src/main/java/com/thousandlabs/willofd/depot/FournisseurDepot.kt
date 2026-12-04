@@ -61,10 +61,10 @@ class FournisseurDepot : ContentProvider() {
         Depot.rafraichir()
         return when (regles.match(uri)) {
             ELEMENTS -> MatrixCursor(
-                arrayOf("id", "type", "titre", "serie", "cle_serie", "cle_element", "numero", "partie", "sens", "taille", "fichiers", "ajoute")
+                arrayOf("id", "type", "titre", "serie", "cle_serie", "cle_element", "numero", "partie", "sens", "taille", "fichiers", "ajoute", "source", "remplace")
             ).apply {
                 Depot.elements.value.forEach { e ->
-                    addRow(arrayOf<Any?>(e.id, e.type, e.titre, e.serie, e.cleSerie, e.cleElement, e.numero, e.partie, e.sens, e.taille, e.fichiers.size, e.ajoute))
+                    addRow(arrayOf<Any?>(e.id, e.type, e.titre, e.serie, e.cleSerie, e.cleElement, e.numero, e.partie, e.sens, e.taille, e.fichiers.size, e.ajoute, e.source, e.remplace))
                 }
             }
             FICHIERS -> {

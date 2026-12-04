@@ -117,6 +117,23 @@
             </intent-filter>
         </activity-alias>
 
+        <!--
+            Demandes de retéléchargement de Rio Poneglyph : ouverture réservée aux applications signées
+            avec la clé Thousand Labs ; l'activité vérifie en plus que l'appelant est bien Rio Poneglyph.
+        -->
+        <activity
+            android:name=".ActiviteRetelechargement"
+            android:exported="true"
+            android:permission="com.thousandlabs.permission.DEPOT_WILL_OF_D"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar"
+            android:excludeFromRecents="true"
+            android:noHistory="true">
+            <intent-filter>
+                <action android:name="com.thousandlabs.willofd.action.RETELECHARGER" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
         <service
             android:name=".telechargement.ServiceTelechargement"
             android:exported="false"

@@ -32,6 +32,8 @@ data class Tache(
     val prive: Boolean = false,
     /** Pages : l'utilisateur a choisi de garder les pages obtenues même s'il en manque. */
     val accepterIncomplet: Boolean = false,
+    /** Retéléchargement demandé par Rio Poneglyph : clé de l'élément à remplacer, sinon vide. */
+    val remplace: String = "",
     /** Pages : nombre de pages qui n'ont pas pu être récupérées au dernier essai. */
     val manquantes: Int = 0,
     // Suivi
@@ -46,7 +48,7 @@ data class Tache(
         put("partie", partie); put("cle_serie", cleSerie); put("cle_element", cleElement); put("sens", sens)
         put("agent", agent); put("url", url); put("genre", genreMedia.name); put("referer", referer); put("origine", origine)
         put("images", JSONArray(images)); put("variantes", JSONArray(variantes.map { JSONArray(it) })); put("page", pageUrl); put("onglet", ongletId); put("prive", prive)
-        put("incomplet_ok", accepterIncomplet); put("manquantes", manquantes)
+        put("incomplet_ok", accepterIncomplet); put("remplace", remplace); put("manquantes", manquantes)
         put("etat", etat.name); put("progression", progression.toDouble()); put("octets", octets); put("detail", detail); put("cree", cree)
     }
 
@@ -78,6 +80,7 @@ data class Tache(
                 ongletId = o.optLong("onglet", -1L),
                 prive = o.optBoolean("prive", false),
                 accepterIncomplet = o.optBoolean("incomplet_ok", false),
+                remplace = o.optString("remplace"),
                 manquantes = o.optInt("manquantes", 0),
                 etat = runCatching { EtatTache.valueOf(o.optString("etat")) }.getOrDefault(EtatTache.ATTENTE),
                 progression = o.optDouble("progression", 0.0).toFloat(),

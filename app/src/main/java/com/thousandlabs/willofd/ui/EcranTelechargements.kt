@@ -17,6 +17,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.automirrored.outlined.Send
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.DownloadForOffline
 import androidx.compose.material.icons.outlined.ErrorOutline
@@ -70,10 +72,12 @@ private fun ouvrirRio(context: Context): Boolean {
 /** Liste auto-synchronisée : elle reflète l'état réel de la zone privée et de la file. */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
-fun EcranTelechargements(onRetour: () -> Unit) {
+fun EcranTelechargements(onRetour: () -> Unit, onOuvrir: (String) -> Unit = {}) {
     val contexte = LocalContext.current
     val taches by Telechargeur.taches.collectAsState()
     val depot by Depot.elements.collectAsState()
+    val aVerifier by Depot.aVerifier.collectAsState()
+    var aSupprimer by remember { mutableStateOf<ElementDepot?>(null) }
     Reglages.version.collectAsState().value
     var aRetirer by remember { mutableStateOf<ElementDepot?>(null) }
     val rioInstallee = remember { runCatching { contexte.packageManager.getPackageInfo(PAQUET_RIO, 0) }.isSuccess }
@@ -122,6 +126,38 @@ fun EcranTelechargements(onRetour: () -> Unit) {
             }
             items(taches, key = { it.id }) { t -> LigneTache(t) }
 
+            if (aVerifier.isNotEmpty() || Reglages.verifierAvantEnvoi) {
+                item {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 14.dp)) {
+                        Text(
+                            "À vérifier (${aVerifier.size})",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (aVerifier.size > 1) {
+                            TextButton(onClick = { aVerifier.forEach { Depot.envoyer(it.id) } }) { Text("Tout envoyer") }
+                        }
+                    }
+                }
+                item {
+                    Text(
+                        if (aVerifier.isEmpty()) "Rien à vérifier. Les prochains téléchargements terminés attendront ici avant d'aller vers Rio Poneglyph."
+                        else "Touchez un élément pour le regarder dans Will of D, puis envoyez-le à Rio Poneglyph ou supprimez-le.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                items(aVerifier, key = { "v" + it.id }) { e ->
+                    LigneDepot(
+                        e,
+                        onOuvrir = { onOuvrir(e.id) },
+                        onEnvoyer = { Depot.envoyer(e.id) },
+                        onRetirer = { aSupprimer = e }
+                    )
+                }
+            }
+
             item {
                 Text(
                     "Prêts pour Rio Poneglyph (${depot.size})",
@@ -157,8 +193,20 @@ fun EcranTelechargements(onRetour: () -> Unit) {
                     )
                 }
             }
-            items(depot, key = { "d" + it.id }) { e -> LigneDepot(e) { aRetirer = e } }
+            items(depot, key = { "d" + it.id }) { e -> LigneDepot(e, onOuvrir = { onOuvrir(e.id) }, onRetirer = { aRetirer = e }) }
         }
+    }
+
+    aSupprimer?.let { e ->
+        AlertDialog(
+            onDismissRequest = { aSupprimer = null },
+            title = { Text("Supprimer ce téléchargement ?") },
+            text = { Text("« ${e.titre} » sera effacé de Will of D sans être envoyé à Rio Poneglyph.") },
+            confirmButton = {
+                Button(onClick = { Depot.supprimerAVerifier(e.id); aSupprimer = null }) { Text("Supprimer") }
+            },
+            dismissButton = { TextButton(onClick = { aSupprimer = null }) { Text("Annuler") } }
+        )
     }
 
     aRetirer?.let { e ->
@@ -237,8 +285,8 @@ private fun LigneTache(t: Tache) {
 }
 
 @Composable
-private fun LigneDepot(e: ElementDepot, onRetirer: () -> Unit) {
-    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+private fun LigneDepot(e: ElementDepot, onOuvrir: () -> Unit, onEnvoyer: (() -> Unit)? = null, onRetirer: () -> Unit) {
+    Card(onClick = onOuvrir, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 14.dp, top = 8.dp, bottom = 8.dp)) {
             Icon(
                 if (e.estPages) Icons.AutoMirrored.Outlined.MenuBook else Icons.Outlined.Movie,
@@ -260,6 +308,10 @@ private fun LigneDepot(e: ElementDepot, onRetirer: () -> Unit) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 2
                 )
+            }
+            IconButton(onClick = onOuvrir) { Icon(Icons.Outlined.Visibility, contentDescription = "Ouvrir dans Will of D") }
+            if (onEnvoyer != null) {
+                IconButton(onClick = onEnvoyer) { Icon(Icons.AutoMirrored.Outlined.Send, contentDescription = "Envoyer à Rio Poneglyph", tint = MaterialTheme.colorScheme.primary) }
             }
             IconButton(onClick = onRetirer) { Icon(Icons.Outlined.DeleteOutline, contentDescription = "Retirer") }
         }

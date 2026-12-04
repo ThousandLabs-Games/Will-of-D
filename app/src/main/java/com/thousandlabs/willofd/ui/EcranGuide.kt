@@ -20,6 +20,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.TravelExplore
+import androidx.compose.material.icons.outlined.Preview
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Download
@@ -131,6 +133,25 @@ private val GUIDE = listOf(
         )
     ),
     Rubrique(
+        Icons.Outlined.Preview, "Vérifier un téléchargement avant Rio Poneglyph",
+        listOf(
+            "Écran Téléchargements : touchez un élément terminé (ou l'icône en forme d'œil) pour l'ouvrir dans Will of D.",
+            "Chapitre : les planches défilent avec leurs dimensions réelles en pixels. Vidéo : lecture avec sa résolution et sa durée.",
+            "Réglages, « Vérifier avant d'envoyer à Rio Poneglyph » : chaque téléchargement terminé attend dans « À vérifier ». Icône d'envoi pour le confier à Rio Poneglyph, corbeille pour le supprimer.",
+            "Réglage désactivé : les téléchargements partent directement vers Rio Poneglyph, comme avant."
+        )
+    ),
+    Rubrique(
+        Icons.Outlined.TravelExplore, "Retélécharger un élément depuis Rio Poneglyph",
+        listOf(
+            "Dans Rio Poneglyph, sélectionnez des vidéos ou des chapitres, puis « Retélécharger ».",
+            "Will of D s'ouvre avec un onglet par élément : la page d'origine si elle est connue, sinon une recherche construite à partir des informations de la vidéo.",
+            "Relancez le téléchargement dans la qualité voulue : le titre, la série et le numéro sont déjà remplis, et l'option « Remplacer dans Rio Poneglyph » est cochée.",
+            "À la récupération, la nouvelle version prend la place de l'ancienne, qui part à la corbeille de Rio Poneglyph.",
+            "Seule Rio Poneglyph, signée par Thousand Labs, peut envoyer ces demandes, et rien ne s'ouvre tant que Will of D est verrouillée."
+        )
+    ),
+    Rubrique(
         Icons.Outlined.Security, "Quand un site bloque le téléchargement",
         listOf(
             "1. Will of D tente d'abord le téléchargement classique.",
@@ -206,6 +227,16 @@ private val GUIDE = listOf(
 private class Version(val numero: String, val points: List<String>)
 
 private val NOUVEAUTES = listOf(
+    Version(
+        "1.8.0",
+        listOf(
+            "Visionneuse intégrée : touchez un téléchargement terminé pour le regarder dans Will of D (planches avec leurs dimensions réelles, ou vidéo avec sa résolution) avant de l'envoyer à Rio Poneglyph.",
+            "Nouveau réglage « Vérifier avant d'envoyer à Rio Poneglyph » : les téléchargements terminés attendent dans « À vérifier », puis vous les envoyez ou les supprimez. Désactivé, tout part directement comme avant.",
+            "Retéléchargement depuis Rio Poneglyph : Will of D ouvre un onglet par élément choisi dans le coffre, sur sa page d'origine ou sur une recherche. Le titre, la série et le numéro sont repris, et la nouvelle version remplace l'ancienne dans Rio Poneglyph.",
+            "Ces demandes ne sont acceptées que de Rio Poneglyph, avec la même signature, et jamais derrière l'écran de verrouillage. Aucun fichier du coffre n'est transmis.",
+            "La page d'origine de chaque téléchargement est désormais transmise à Rio Poneglyph, pour pouvoir le retrouver plus tard."
+        )
+    ),
     Version(
         "1.7.0",
         listOf(

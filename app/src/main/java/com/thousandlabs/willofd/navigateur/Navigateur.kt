@@ -72,6 +72,8 @@ class Onglet(val id: Long, adresse: String, val prive: Boolean = false) {
     val medias = mutableStateListOf<MediaDetecte>()
     /** Domaines autorisés à la main après une redirection bloquée. */
     val autorises = HashSet<String>()
+    /** Onglet ouvert à la demande de Rio Poneglyph : élément à remplacer par le prochain téléchargement. */
+    var remplacement by mutableStateOf<Remplacement?>(null)
 
     @Volatile var pageUrl: String? = adresse.ifBlank { null }
     internal val compteur = AtomicInteger(0)

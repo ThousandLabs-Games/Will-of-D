@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Preview
 import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
@@ -152,6 +153,7 @@ fun EcranReglages(onRetour: () -> Unit, aller: (Destination) -> Unit) {
             LigneInterrupteur(Icons.Outlined.Wifi, "Wi-Fi uniquement", "Les téléchargements attendent le Wi-Fi", Reglages.wifiSeulement) { Reglages.wifiSeulement = it; Telechargeur.planifier() }
             LigneInterrupteur(Icons.Outlined.LockOpen, "Déblocage ciblé des sites récalcitrants", "Rétablit clic droit et sélection, retire les calques posés sur les médias, relance les lecteurs", Reglages.contournement) { Reglages.contournement = it }
             LigneInterrupteur(Icons.Outlined.WebAsset, "Récupération depuis la page", "Si le site bloque les pages, elles sont reprises depuis la page ouverte", Reglages.extractionPage) { Reglages.extractionPage = it }
+            LigneInterrupteur(Icons.Outlined.Preview, "Vérifier avant d'envoyer à Rio Poneglyph", "Chaque téléchargement terminé attend dans « À vérifier » : vous l'ouvrez dans Will of D, puis l'envoyez ou le supprimez", Reglages.verifierAvantEnvoi) { Reglages.verifierAvantEnvoi = it }
             LigneInterrupteur(Icons.Outlined.PhotoLibrary, "Inclure les petites images", "Utile pour les planches de petite taille ; risque d'inclure logos et bannières", Reglages.petitesImages) { Reglages.petitesImages = it }
             val sens = listOf("vertical" to "Webtoon (vertical)", "droite-gauche" to "Manga (droite à gauche)", "gauche-droite" to "BD (gauche à droite)")
             LigneAction(Icons.AutoMirrored.Outlined.MenuBook, "Sens de lecture proposé", sens.firstOrNull { it.first == Reglages.sensPages }?.second ?: sens[0].second) {

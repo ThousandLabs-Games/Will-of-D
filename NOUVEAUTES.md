@@ -1,3 +1,11 @@
+## Will of D 1.8.0
+
+- Visionneuse intégrée : touchez un téléchargement terminé pour le regarder dans Will of D (planches avec leurs dimensions réelles, ou vidéo avec sa résolution) avant de l'envoyer à Rio Poneglyph.
+- Nouveau réglage « Vérifier avant d'envoyer à Rio Poneglyph » : les téléchargements terminés attendent dans « À vérifier », puis vous les envoyez ou les supprimez. Désactivé, tout part directement comme avant.
+- Retéléchargement depuis Rio Poneglyph : Will of D ouvre un onglet par élément choisi dans le coffre, sur sa page d'origine ou sur une recherche. Le titre, la série et le numéro sont repris, et la nouvelle version remplace l'ancienne dans Rio Poneglyph.
+- Ces demandes ne sont acceptées que de Rio Poneglyph, avec la même signature, et jamais derrière l'écran de verrouillage. Aucun fichier du coffre n'est transmis.
+- La page d'origine de chaque téléchargement est désormais transmise à Rio Poneglyph, pour pouvoir le retrouver plus tard.
+
 ## Will of D 1.7.0
 
 - Planches en qualité maximale : pour chaque page, Will of D rassemble toutes les versions proposées par le site (images différées, srcset, balises picture, lien vers l'image complète), mesure leurs dimensions réelles et garde la plus grande.

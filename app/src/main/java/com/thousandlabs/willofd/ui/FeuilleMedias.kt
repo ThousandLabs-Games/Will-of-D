@@ -37,6 +37,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.Switch
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -253,9 +254,13 @@ private fun DialoguePreparation(o: Onglet, p: Preparation, onAnnuler: () -> Unit
         is Preparation.Pages -> p.resultat.url.ifBlank { o.url }
     }
     val proposition = remember(p) { if (pages) Analyse.pourPages(titrePage, urlPage) else Analyse.pourVideo(titrePage, urlPage) }
-    var titre by remember(p) { mutableStateOf(proposition.titre) }
-    var serie by remember(p) { mutableStateOf(proposition.serie) }
-    var numero by remember(p) { mutableStateOf(if (proposition.numero >= 0) Analyse.formater(proposition.numero) else "") }
+    // Onglet ouvert depuis Rio Poneglyph : les informations de l'élément à remplacer sont reprises.
+    val remp = o.remplacement?.takeIf { it.pages == pages }
+    var remplacer by remember(p) { mutableStateOf(remp != null) }
+    var titre by remember(p) { mutableStateOf(remp?.titre?.ifBlank { null } ?: proposition.titre) }
+    var serie by remember(p) { mutableStateOf(remp?.serie?.ifBlank { null } ?: proposition.serie) }
+    val numeroInitial = remp?.numero?.takeIf { it >= 0 } ?: proposition.numero
+    var numero by remember(p) { mutableStateOf(if (numeroInitial >= 0) Analyse.formater(numeroInitial) else "") }
     var sens by remember(p) { mutableStateOf(Reglages.sensPages) }
 
     // Vidéo : recherche des qualités disponibles (le lecteur du site démarre souvent en basse qualité).
@@ -277,6 +282,16 @@ private fun DialoguePreparation(o: Onglet, p: Preparation, onAnnuler: () -> Unit
         title = { Text(if (pages) "Télécharger ce chapitre" else "Télécharger cette vidéo") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.verticalScroll(rememberScrollState())) {
+                if (remp != null) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            "Remplacer « ${remp.titre.ifBlank { "l'élément" }} » dans Rio Poneglyph (l'ancienne version part à la corbeille)",
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Switch(checked = remplacer, onCheckedChange = { remplacer = it })
+                    }
+                }
                 OutlinedTextField(value = titre, onValueChange = { titre = it }, label = { Text("Titre") }, singleLine = true)
                 OutlinedTextField(value = serie, onValueChange = { serie = it }, label = { Text("Série (facultatif)") }, singleLine = true)
                 OutlinedTextField(
@@ -331,7 +346,7 @@ private fun DialoguePreparation(o: Onglet, p: Preparation, onAnnuler: () -> Unit
                 val n = numero.replace(',', '.').toDoubleOrNull() ?: -1.0
                 val s = serie.trim()
                 val nom = titre.trim().ifBlank { if (n >= 0) (if (pages) "Chapitre " else "Épisode ") + Analyse.formater(n) else "Sans titre" }
-                val cleElement = Analyse.cleElement(pages, s, n, urlPage)
+                val cleElement = if (remplacer && remp != null) remp.cle else Analyse.cleElement(pages, s, n, urlPage)
                 if (pages) Reglages.sensPages = sens
                 val commun = Tache(
                     id = Telechargeur.nouvelId(),
@@ -339,7 +354,7 @@ private fun DialoguePreparation(o: Onglet, p: Preparation, onAnnuler: () -> Unit
                     titre = nom,
                     serie = s,
                     numero = n,
-                    partie = if (pages) Reglages.prochainePartie(cleElement) else 0,
+                    partie = if (pages && !(remplacer && remp != null)) Reglages.prochainePartie(cleElement) else if (pages) 1 else 0,
                     cleSerie = Analyse.cleSerie(s),
                     cleElement = cleElement,
                     sens = if (pages) sens else "",
@@ -363,7 +378,8 @@ private fun DialoguePreparation(o: Onglet, p: Preparation, onAnnuler: () -> Unit
                     )
                     is Preparation.Pages -> commun.copy(images = p.resultat.images.map { it.url }, variantes = p.resultat.images.map { it.versions })
                 }
-                Telechargeur.ajouter(t)
+                Telechargeur.ajouter(if (remplacer && remp != null) t.copy(remplace = remp.cle) else t)
+                if (remplacer && remp != null) o.remplacement = null
                 onLance()
             }) { Text("Télécharger") }
         },

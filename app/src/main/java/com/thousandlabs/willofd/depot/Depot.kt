@@ -24,7 +24,11 @@ data class ElementDepot(
     val partie: Int,
     val sens: String,
     val ajoute: Long,
-    val fichiers: List<FichierDepot>
+    val fichiers: List<FichierDepot>,
+    /** Page d'origine du téléchargement : permet de le retrouver plus tard depuis Rio Poneglyph. */
+    val source: String = "",
+    /** Clé de l'élément de Rio Poneglyph que ce téléchargement remplace (retéléchargement), sinon vide. */
+    val remplace: String = ""
 ) {
     val taille: Long get() = fichiers.sumOf { it.taille }
     val estPages: Boolean get() = type == "pages"
@@ -39,10 +43,14 @@ object Depot {
     const val MANIFESTE = "poneglyph.json"
     private lateinit var racine: File
     private lateinit var encours: File
+    /** Éléments terminés mais pas encore validés : invisibles pour Rio Poneglyph tant qu'ils ne sont pas envoyés. */
+    private lateinit var averifier: File
     @Volatile private var pret = false
 
     private val _elements = MutableStateFlow<List<ElementDepot>>(emptyList())
     val elements: StateFlow<List<ElementDepot>> = _elements.asStateFlow()
+    private val _aVerifier = MutableStateFlow<List<ElementDepot>>(emptyList())
+    val aVerifier: StateFlow<List<ElementDepot>> = _aVerifier.asStateFlow()
 
     @Synchronized
     fun init(context: Context) {
@@ -50,6 +58,7 @@ object Depot {
         val base = context.applicationContext.filesDir
         racine = File(base, "depot").apply { mkdirs() }
         encours = File(base, "encours").apply { mkdirs() }
+        averifier = File(base, "averifier").apply { mkdirs() }
         pret = true
         rafraichir()
     }
@@ -63,6 +72,7 @@ object Depot {
     fun rafraichir() {
         val liste = racine.listFiles()?.filter { it.isDirectory }?.mapNotNull { lire(it) }.orEmpty()
         _elements.value = liste.sortedByDescending { it.ajoute }
+        _aVerifier.value = averifier.listFiles()?.filter { it.isDirectory }?.mapNotNull { lire(it) }.orEmpty().sortedByDescending { it.ajoute }
     }
 
     private fun lire(d: File): ElementDepot? = runCatching {
@@ -79,6 +89,8 @@ object Depot {
             partie = o.optInt("partie", 0),
             sens = o.optString("sens"),
             ajoute = o.optLong("ajoute"),
+            source = o.optString("source"),
+            remplace = o.optString("remplace"),
             fichiers = List(fichiers.length()) { i ->
                 val f = fichiers.getJSONObject(i)
                 val nom = f.getString("nom")
@@ -104,7 +116,8 @@ object Depot {
     @Synchronized
     fun publier(
         id: String, type: String, titre: String, serie: String, cleSerie: String, cleElement: String,
-        numero: Double, partie: Int, sens: String, fichiers: List<String>
+        numero: Double, partie: Int, sens: String, fichiers: List<String>,
+        source: String = "", remplace: String = "", aVerifier: Boolean = false
     ) {
         val travail = File(encours, id)
         if (!travail.isDirectory) throw IOException("dossier de travail introuvable")
@@ -125,6 +138,8 @@ object Depot {
             .put("partie", partie)
             .put("sens", sens)
             .put("ajoute", System.currentTimeMillis())
+            .put("source", source)
+            .put("remplace", remplace)
             .put("fichiers", liste)
         val tmp = File(travail, "$META.tmp")
         tmp.writeText(meta.toString())
@@ -132,7 +147,8 @@ object Depot {
         // Ménage du dossier de travail : seuls les fichiers publiés et les descriptions restent.
         val gardes = fichiers.toHashSet() + setOf(META, MANIFESTE)
         travail.listFiles()?.forEach { if (it.name !in gardes) it.deleteRecursively() }
-        val cible = File(racine, id)
+        // Vérification avant envoi : l'élément attend dans une zone que Rio Poneglyph ne voit pas.
+        val cible = File(if (aVerifier) averifier else racine, id)
         if (cible.exists()) cible.deleteRecursively()
         if (!travail.renameTo(cible)) throw IOException("publication impossible")
         rafraichir()
@@ -167,4 +183,40 @@ object Depot {
     }
 
     fun espaceLibre(): Long = racine.usableSpace
+
+    /** Élément à vérifier, ou prêt pour Rio Poneglyph, avec son dossier (pour la visionneuse). */
+    fun pourVisionneuse(id: String): Pair<ElementDepot, File>? {
+        val sid = nettoyerId(id) ?: return null
+        for (zone in listOf(averifier, racine)) {
+            val d = File(zone, sid)
+            if (d.isDirectory) lire(d)?.let { return it to d }
+        }
+        return null
+    }
+
+    fun estAVerifier(id: String): Boolean = nettoyerId(id)?.let { File(averifier, it).isDirectory } ?: false
+
+    /** Élément vérifié : il rejoint la zone que Rio Poneglyph récupère. */
+    @Synchronized
+    fun envoyer(id: String): Boolean {
+        val sid = nettoyerId(id) ?: return false
+        val d = File(averifier, sid)
+        if (!d.isDirectory) return false
+        val cible = File(racine, sid)
+        if (cible.exists()) cible.deleteRecursively()
+        val ok = d.renameTo(cible)
+        rafraichir()
+        return ok
+    }
+
+    /** Élément refusé après vérification : effacé sans jamais passer par Rio Poneglyph. */
+    @Synchronized
+    fun supprimerAVerifier(id: String): Boolean {
+        val sid = nettoyerId(id) ?: return false
+        val d = File(averifier, sid)
+        if (!d.exists()) return false
+        val ok = d.deleteRecursively()
+        rafraichir()
+        return ok
+    }
 }

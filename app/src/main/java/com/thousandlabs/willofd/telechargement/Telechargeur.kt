@@ -194,14 +194,17 @@ object Telechargeur {
                 numero = t.numero,
                 partie = t.partie,
                 sens = t.sens,
-                fichiers = fichiers
+                fichiers = fichiers,
+                source = t.pageUrl.ifBlank { t.referer },
+                remplace = t.remplace,
+                aVerifier = Reglages.verifierAvantEnvoi
             )
             synchronized(verrou) {
                 _taches.value = _taches.value.filter { it.id != id }
                 sauver()
             }
             oublierEssais(id)
-            Notifications.termine(appli, t.titre, t.pages, basseDefinition)
+            Notifications.termine(appli, t.titre, t.pages, basseDefinition, aVerifier = Depot.estAVerifier(id))
         } catch (e: CancellationException) {
             val pause = synchronized(verrou) { pauses.remove(id) }
             val annule = synchronized(verrou) { annulations.remove(id) }
