@@ -29,6 +29,7 @@ object Reseau {
     /** Taille maximale d'un texte (liste de lecture HLS) et d'un élément lu en mémoire (image, morceau, clé). */
     private const val MAX_TEXTE = 16L * 1024 * 1024
     private const val MAX_OCTETS = 96L * 1024 * 1024
+    private const val ACCEPT_IMAGE = "image/png,image/jpeg;q=0.95,image/*;q=0.8,*/*;q=0.5"
 
     private fun controler(adresse: String, depart: String?): String {
         val u = runCatching { URL(adresse) }.getOrNull() ?: throw RefusSite("Adresse invalide")
@@ -89,7 +90,9 @@ object Reseau {
         plage: String? = null,
         delai: Int = 20_000,
         prive: Boolean = false,
-        cookiesDuSite: Boolean = false
+        cookiesDuSite: Boolean = false,
+        image: Boolean = false,
+        grandEcran: Boolean = false
     ): HttpURLConnection {
         var adresse = controler(url, referer ?: url)
         repeat(6) {
@@ -98,7 +101,15 @@ object Reseau {
                 connectTimeout = delai
                 readTimeout = 45_000
                 setRequestProperty("User-Agent", agent)
-                setRequestProperty("Accept", "*/*")
+                // Planches : formats d'origine (JPEG, PNG) demandés en priorité, pour éviter les conversions
+                // allégées que certains serveurs d'images font à la volée.
+                setRequestProperty("Accept", if (image) ACCEPT_IMAGE else "*/*")
+                if (grandEcran) {
+                    // Indications d'écran large et haute densité : les services d'images adaptatifs envoient leur plus grande version.
+                    setRequestProperty("Sec-CH-DPR", "3"); setRequestProperty("DPR", "3")
+                    setRequestProperty("Sec-CH-Viewport-Width", "1920"); setRequestProperty("Viewport-Width", "1920")
+                    setRequestProperty("Sec-CH-Width", "3840"); setRequestProperty("Width", "3840")
+                }
                 setRequestProperty("Accept-Language", "fr-FR,fr;q=0.9,en;q=0.7")
                 setRequestProperty("Accept-Encoding", "identity")
                 val memeSite = memeSite(adresse, referer)
@@ -133,8 +144,11 @@ object Reseau {
         }
     }
 
-    fun lireOctets(url: String, referer: String?, origine: String?, agent: String, plage: String? = null, prive: Boolean = false, cookiesDuSite: Boolean = false): ByteArray {
-        val c = ouvrir(url, referer, origine, agent, plage, prive = prive, cookiesDuSite = cookiesDuSite)
+    fun lireOctets(
+        url: String, referer: String?, origine: String?, agent: String, plage: String? = null, prive: Boolean = false,
+        cookiesDuSite: Boolean = false, image: Boolean = false, grandEcran: Boolean = false
+    ): ByteArray {
+        val c = ouvrir(url, referer, origine, agent, plage, prive = prive, cookiesDuSite = cookiesDuSite, image = image, grandEcran = grandEcran)
         var lu = false
         try {
             if (c.responseCode !in 200..299) throw RefusSite("Le site a refusé l'accès (code ${c.responseCode}).", c.responseCode)

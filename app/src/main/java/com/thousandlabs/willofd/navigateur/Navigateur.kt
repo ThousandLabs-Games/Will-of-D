@@ -93,7 +93,8 @@ data class Evenement(
 
 class PleinEcran(val vue: View, val rappel: WebChromeClient.CustomViewCallback)
 
-data class ImagePage(val url: String, val largeur: Int, val hauteur: Int)
+/** Une planche : son adresse principale et toutes ses autres versions connues (la plus grande sera gardée). */
+data class ImagePage(val url: String, val largeur: Int, val hauteur: Int, val versions: List<String> = emptyList())
 data class ResultatPages(val titre: String, val url: String, val images: List<ImagePage>, val ignorees: Int)
 
 /** Réception des images récupérées depuis la page elle-même (repli face aux sites qui bloquent). */
@@ -415,7 +416,11 @@ object Navigateur {
         // Plafond : une page piégée ne peut pas fabriquer une file de téléchargement démesurée.
         val toutes = List(minOf(a.length(), 2000)) { i ->
             val x = a.getJSONObject(i)
-            Triple(ImagePage(x.getString("u"), x.optInt("w"), x.optInt("h")), x.optInt("dw"), x.optBoolean("p"))
+            val v = x.optJSONArray("v")
+            // Seules des adresses web sont retenues, au plus 12 versions par planche.
+            val versions = if (v == null) emptyList() else List(minOf(v.length(), 12)) { k -> v.optString(k) }
+                .filter { it.startsWith("https://") || it.startsWith("http://") }
+            Triple(ImagePage(x.getString("u"), x.optInt("w"), x.optInt("h"), versions), x.optInt("dw"), x.optBoolean("p"))
         }
         val petites = Reglages.petitesImages
         val candidates = toutes.filter { (img, dw, paresseuse) ->
@@ -447,7 +452,7 @@ object Navigateur {
     }
 
     /** Lance l'extraction des images depuis la page ; renvoie faux si l'onglet n'est plus disponible. */
-    fun extraireDansLaPage(ongletId: Long, pageUrl: String, tache: String, urls: List<String>, recepteur: RecepteurExtraction): Boolean {
+    fun extraireDansLaPage(ongletId: Long, pageUrl: String, tache: String, urls: List<List<String>>, recepteur: RecepteurExtraction): Boolean {
         val o = parId(ongletId) ?: return false
         val v = o.vue ?: return false
         if (o.pageUrl?.substringBefore('#') != pageUrl.substringBefore('#')) return false

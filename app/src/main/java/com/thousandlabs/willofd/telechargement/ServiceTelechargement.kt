@@ -113,13 +113,16 @@ object Notifications {
             .build()
 
     @SuppressLint("MissingPermission")
-    fun termine(context: Context, titre: String, pages: Boolean) {
+    fun termine(context: Context, titre: String, pages: Boolean, basseDefinition: Int = 0) {
         if (!autorisees(context)) return
-        val texte = (if (pages) "Chapitre" else "Vidéo") + " prêt pour Rio Poneglyph."
+        // Planches que le site ne propose qu'en petite taille : on le signale, pour savoir qu'un autre site fera mieux.
+        val texte = (if (pages) "Chapitre" else "Vidéo") + " prêt pour Rio Poneglyph." +
+            if (basseDefinition > 0) " $basseDefinition planche(s) en basse définition sur ce site : un autre site peut proposer mieux." else ""
         val n = NotificationCompat.Builder(context, CANAL_FIN)
             .setSmallIcon(R.drawable.ic_notif)
             .setContentTitle(if (discret()) "Téléchargement terminé" else titre)
             .setContentText(texte)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(texte))
             .protegee(context, CANAL_FIN, "Téléchargement terminé")
             .setAutoCancel(true)
             .setContentIntent(ouvrir(context))

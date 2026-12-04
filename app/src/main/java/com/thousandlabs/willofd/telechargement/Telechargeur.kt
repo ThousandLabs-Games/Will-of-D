@@ -176,8 +176,9 @@ object Telechargeur {
             }
         }
         try {
+            var basseDefinition = 0
             val fichiers: List<String> = if (t.pages) {
-                MoteurPages.telecharger(t, dossier, avance)
+                MoteurPages.telecharger(t, dossier, avance).also { basseDefinition = it.basseDefinition }.noms
             } else when (t.genreMedia) {
                 GenreMedia.HLS -> listOf(MoteurHls.telecharger(t, dossier, avance))
                 GenreMedia.DASH -> throw RefusSite("Les flux DASH ne sont pas pris en charge : lancez la lecture, puis choisissez un autre flux s'il apparaît.")
@@ -200,7 +201,7 @@ object Telechargeur {
                 sauver()
             }
             oublierEssais(id)
-            Notifications.termine(appli, t.titre, t.pages)
+            Notifications.termine(appli, t.titre, t.pages, basseDefinition)
         } catch (e: CancellationException) {
             val pause = synchronized(verrou) { pauses.remove(id) }
             val annule = synchronized(verrou) { annulations.remove(id) }

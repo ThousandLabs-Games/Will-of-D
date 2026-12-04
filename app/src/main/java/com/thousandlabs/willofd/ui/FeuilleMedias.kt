@@ -361,7 +361,7 @@ private fun DialoguePreparation(o: Onglet, p: Preparation, onAnnuler: () -> Unit
                             } else o2
                         }
                     )
-                    is Preparation.Pages -> commun.copy(images = p.resultat.images.map { it.url })
+                    is Preparation.Pages -> commun.copy(images = p.resultat.images.map { it.url }, variantes = p.resultat.images.map { it.versions })
                 }
                 Telechargeur.ajouter(t)
                 onLance()

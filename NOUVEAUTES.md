@@ -1,3 +1,18 @@
+## Will of D 1.7.0
+
+- Planches en qualité maximale : pour chaque page, Will of D rassemble toutes les versions proposées par le site (images différées, srcset, balises picture, lien vers l'image complète), mesure leurs dimensions réelles et garde la plus grande.
+- Fichier d'origine retrouvé derrière les services d'images : Cloudflare, Cloudinary, Next.js, Nuxt, proxys WordPress (i0.wp.com), wsrv, Blogger et Google, Shopify, Imgur, Wix, X (Twitter) et Webtoon, en plus des miniatures WordPress (« -800x1200 », « -scaled ») et des paramètres de taille ou de qualité.
+- Formats d'origine (JPEG, PNG) demandés en priorité, sans les conversions allégées que certains serveurs font à la volée ; une planche encore étroite est redemandée en se présentant comme un ordinateur à grand écran haute densité.
+- Sites qui bloquent : la récupération depuis la page compare elle aussi toutes les versions et garde la plus grande ; la copie de l'image affichée ne sert plus qu'en dernier recours.
+- Dimensions de chaque planche affichées pendant le téléchargement, et notification de fin qui signale les planches que le site ne propose qu'en basse définition (un autre site fera alors mieux).
+
+## Will of D 1.6.0
+
+- Choix de la qualité plus complet, comme dans Aloha : Will of D lit les sources annoncées par le lecteur du site (480p, 720p, 1080p…), même quand elles sont sur un autre serveur.
+- Les listes de qualités sont aussi reconnues à leur contenu, même quand leur adresse ne se termine pas par « .m3u8 ».
+- Quand seule une qualité est repérée, Will of D cherche la liste complète à ses adresses habituelles, et réessaie avec les cookies du serveur vidéo si celui-ci refuse.
+- Une seule qualité trouvée : un conseil s'affiche pour faire apparaître les autres depuis le lecteur du site.
+
 ## Will of D 1.5.0
 
 - Téléchargements encore plus rapides : une vidéo classique est découpée en petits blocs récupérés par 16 connexions à la fois et écrits directement à leur place (plus d'assemblage final) ; une connexion lente ne retarde plus la fin.

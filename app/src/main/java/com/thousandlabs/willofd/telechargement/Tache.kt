@@ -24,6 +24,8 @@ data class Tache(
     val origine: String = "",
     // Pages
     val images: List<String> = emptyList(),
+    /** Pages : pour chaque planche, ses autres versions connues (comparées au téléchargement). */
+    val variantes: List<List<String>> = emptyList(),
     val pageUrl: String = "",
     val ongletId: Long = -1L,
     /** Lancé depuis un onglet privé : utilise les cookies de l'espace privé, jamais ceux des onglets normaux. */
@@ -43,7 +45,7 @@ data class Tache(
         put("id", id); put("pages", pages); put("titre", titre); put("serie", serie); put("numero", numero)
         put("partie", partie); put("cle_serie", cleSerie); put("cle_element", cleElement); put("sens", sens)
         put("agent", agent); put("url", url); put("genre", genreMedia.name); put("referer", referer); put("origine", origine)
-        put("images", JSONArray(images)); put("page", pageUrl); put("onglet", ongletId); put("prive", prive)
+        put("images", JSONArray(images)); put("variantes", JSONArray(variantes.map { JSONArray(it) })); put("page", pageUrl); put("onglet", ongletId); put("prive", prive)
         put("incomplet_ok", accepterIncomplet); put("manquantes", manquantes)
         put("etat", etat.name); put("progression", progression.toDouble()); put("octets", octets); put("detail", detail); put("cree", cree)
     }
@@ -51,6 +53,7 @@ data class Tache(
     companion object {
         fun depuisJson(o: JSONObject): Tache {
             val im = o.optJSONArray("images") ?: JSONArray()
+            val va = o.optJSONArray("variantes") ?: JSONArray()
             return Tache(
                 id = o.getString("id"),
                 pages = o.optBoolean("pages"),
@@ -67,6 +70,10 @@ data class Tache(
                 referer = o.optString("referer"),
                 origine = o.optString("origine"),
                 images = List(im.length()) { im.getString(it) },
+                variantes = List(va.length()) { k ->
+                    val l = va.optJSONArray(k) ?: JSONArray()
+                    List(l.length()) { l.optString(it) }.filter { it.isNotBlank() }
+                },
                 pageUrl = o.optString("page"),
                 ongletId = o.optLong("onglet", -1L),
                 prive = o.optBoolean("prive", false),

@@ -122,7 +122,8 @@ private val GUIDE = listOf(
         listOf(
             "Ouvrez le chapitre et faites-le défiler jusqu'en bas pour charger toutes les planches.",
             "Bouton rond flottant sur la page, puis « Rechercher les planches de cette page ».",
-            "Will of D récupère chaque planche en pleine résolution quand le site en propose une version réduite.",
+            "Will of D compare toutes les versions de chaque planche (images différées, srcset, image complète, fichier d'origine derrière les services d'images) et garde la plus grande.",
+            "Pendant le téléchargement, les dimensions de chaque planche s'affichent ; la notification de fin signale les planches que le site ne propose qu'en basse définition : un autre site peut alors faire mieux.",
             "S'il manque quelques pages, l'écran Téléchargements propose « Conserver les pages obtenues » : le chapitre est publié sans elles.",
             "Vérifiez le titre, la série, le numéro du chapitre et le sens de lecture, puis « Télécharger ».",
             "Les pages sont enregistrées au format de Rio Poneglyph : images numérotées et fichier poneglyph.json.",
@@ -205,6 +206,16 @@ private val GUIDE = listOf(
 private class Version(val numero: String, val points: List<String>)
 
 private val NOUVEAUTES = listOf(
+    Version(
+        "1.7.0",
+        listOf(
+            "Planches en qualité maximale : pour chaque page, Will of D rassemble toutes les versions proposées par le site (images différées, srcset, balises picture, lien vers l'image complète), mesure leurs dimensions réelles et garde la plus grande.",
+            "Fichier d'origine retrouvé derrière les services d'images : Cloudflare, Cloudinary, Next.js, Nuxt, proxys WordPress (i0.wp.com), wsrv, Blogger et Google, Shopify, Imgur, Wix, X (Twitter) et Webtoon, en plus des miniatures WordPress (« -800x1200 », « -scaled ») et des paramètres de taille ou de qualité.",
+            "Formats d'origine (JPEG, PNG) demandés en priorité, sans les conversions allégées que certains serveurs font à la volée ; une planche encore étroite est redemandée en se présentant comme un ordinateur à grand écran haute densité.",
+            "Sites qui bloquent : la récupération depuis la page compare elle aussi toutes les versions et garde la plus grande ; la copie de l'image affichée ne sert plus qu'en dernier recours.",
+            "Dimensions de chaque planche affichées pendant le téléchargement, et notification de fin qui signale les planches que le site ne propose qu'en basse définition (un autre site fera alors mieux)."
+        )
+    ),
     Version(
         "1.6.0",
         listOf(
