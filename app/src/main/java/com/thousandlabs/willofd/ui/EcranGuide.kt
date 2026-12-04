@@ -131,6 +131,7 @@ private val GUIDE = listOf(
             "Pendant le téléchargement, les dimensions de chaque planche s'affichent ; la notification de fin signale les planches que le site ne propose qu'en basse définition : un autre site peut alors faire mieux.",
             "S'il manque quelques pages, l'écran Téléchargements propose « Conserver les pages obtenues » : le chapitre est publié sans elles.",
             "Vérifiez le titre, la série, le numéro du chapitre et le sens de lecture, puis « Télécharger ».",
+            "Sens « Comme sur le site » (proposé par défaut) : la présentation des planches sur le site est enregistrée, et Rio Poneglyph la reproduit à la lecture.",
             "Les pages sont enregistrées au format de Rio Poneglyph : images numérotées et fichier poneglyph.json.",
             "Une suite téléchargée plus tard (chapitre suivant, ou page 2 du même chapitre) s'enchaîne ou se regroupe proprement dans Rio Poneglyph, sans doublon."
         )
@@ -230,6 +231,14 @@ private val GUIDE = listOf(
 private class Version(val numero: String, val points: List<String>)
 
 private val NOUVEAUTES = listOf(
+    Version(
+        "1.10.0",
+        listOf(
+            "Nouveau sens de lecture « Comme sur le site », proposé par défaut : Will of D enregistre la présentation des planches sur le site (largeur, position, espaces, couleur de fond, défilement ou page par page).",
+            "Dans Rio Poneglyph 1.8, ces chapitres s'ouvrent dans le mode « Comme sur le site », qui reproduit cette présentation.",
+            "Astuce : faites défiler le chapitre jusqu'en bas avant de rechercher les planches, pour que la présentation enregistrée soit complète."
+        )
+    ),
     Version(
         "1.9.0",
         listOf(

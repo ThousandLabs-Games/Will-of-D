@@ -28,7 +28,9 @@ data class ElementDepot(
     /** Page d'origine du téléchargement : permet de le retrouver plus tard depuis Rio Poneglyph. */
     val source: String = "",
     /** Clé de l'élément de Rio Poneglyph que ce téléchargement remplace (retéléchargement), sinon vide. */
-    val remplace: String = ""
+    val remplace: String = "",
+    /** Chapitre : présentation des planches sur le site (JSON), pour le mode « Comme sur le site ». */
+    val miseEnPage: String = ""
 ) {
     val taille: Long get() = fichiers.sumOf { it.taille }
     val estPages: Boolean get() = type == "pages"
@@ -91,6 +93,7 @@ object Depot {
             ajoute = o.optLong("ajoute"),
             source = o.optString("source"),
             remplace = o.optString("remplace"),
+            miseEnPage = o.optString("mise_en_page"),
             fichiers = List(fichiers.length()) { i ->
                 val f = fichiers.getJSONObject(i)
                 val nom = f.getString("nom")
@@ -117,7 +120,7 @@ object Depot {
     fun publier(
         id: String, type: String, titre: String, serie: String, cleSerie: String, cleElement: String,
         numero: Double, partie: Int, sens: String, fichiers: List<String>,
-        source: String = "", remplace: String = "", aVerifier: Boolean = false
+        source: String = "", remplace: String = "", aVerifier: Boolean = false, miseEnPage: String = ""
     ) {
         val travail = File(encours, id)
         if (!travail.isDirectory) throw IOException("dossier de travail introuvable")
@@ -140,6 +143,7 @@ object Depot {
             .put("ajoute", System.currentTimeMillis())
             .put("source", source)
             .put("remplace", remplace)
+            .put("mise_en_page", miseEnPage)
             .put("fichiers", liste)
         val tmp = File(travail, "$META.tmp")
         tmp.writeText(meta.toString())

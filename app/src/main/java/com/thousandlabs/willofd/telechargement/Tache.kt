@@ -30,6 +30,8 @@ data class Tache(
     val images: List<String> = emptyList(),
     /** Pages : pour chaque planche, ses autres versions connues (comparées au téléchargement). */
     val variantes: List<List<String>> = emptyList(),
+    /** Pages : présentation des planches sur le site (JSON aligné sur [images]), vide si inconnue. */
+    val miseEnPage: String = "",
     val pageUrl: String = "",
     val ongletId: Long = -1L,
     /** Lancé depuis un onglet privé : utilise les cookies de l'espace privé, jamais ceux des onglets normaux. */
@@ -51,7 +53,7 @@ data class Tache(
         put("id", id); put("pages", pages); put("titre", titre); put("serie", serie); put("numero", numero)
         put("partie", partie); put("cle_serie", cleSerie); put("cle_element", cleElement); put("sens", sens)
         put("agent", agent); put("url", url); put("genre", genreMedia.name); put("referer", referer); put("origine", origine); put("audio", audio); put("piste", piste)
-        put("images", JSONArray(images)); put("variantes", JSONArray(variantes.map { JSONArray(it) })); put("page", pageUrl); put("onglet", ongletId); put("prive", prive)
+        put("images", JSONArray(images)); put("variantes", JSONArray(variantes.map { JSONArray(it) })); put("mise_en_page", miseEnPage); put("page", pageUrl); put("onglet", ongletId); put("prive", prive)
         put("incomplet_ok", accepterIncomplet); put("remplace", remplace); put("manquantes", manquantes)
         put("etat", etat.name); put("progression", progression.toDouble()); put("octets", octets); put("detail", detail); put("cree", cree)
     }
@@ -78,6 +80,7 @@ data class Tache(
                 audio = o.optString("audio"),
                 piste = o.optString("piste"),
                 images = List(im.length()) { im.getString(it) },
+                miseEnPage = o.optString("mise_en_page"),
                 variantes = List(va.length()) { k ->
                     val l = va.optJSONArray(k) ?: JSONArray()
                     List(l.length()) { l.optString(it) }.filter { it.isNotBlank() }

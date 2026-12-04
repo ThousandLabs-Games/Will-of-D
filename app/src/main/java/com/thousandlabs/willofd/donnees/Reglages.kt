@@ -111,7 +111,8 @@ object Reglages {
     var petitesImages: Boolean get() = bool("petites", false); set(v) = ecrire("petites", v)
     /** Les téléchargements terminés attendent d'être vérifiés dans Will of D avant d'aller vers Rio Poneglyph. */
     var verifierAvantEnvoi: Boolean get() = bool("verifier_envoi", false); set(v) = ecrire("verifier_envoi", v)
-    var sensPages: String get() = texte("sens", "vertical"); set(v) = ecrire("sens", v)
+    /** Sens de lecture proposé pour les chapitres : « Comme sur le site » par défaut. */
+    var sensPages: String get() = texte("sens_v2", "site"); set(v) = ecrire("sens_v2", v)
 
     // ---------------------------------------------------------------- Sécurité
     var verrouActif: Boolean get() = bool("verrou", false); set(v) = ecrire("verrou", v)

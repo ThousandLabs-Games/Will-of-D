@@ -1,3 +1,9 @@
+## Will of D 1.10.0
+
+- Nouveau sens de lecture « Comme sur le site », proposé par défaut : Will of D enregistre la présentation des planches sur le site (largeur, position, espaces, couleur de fond, défilement ou page par page).
+- Dans Rio Poneglyph 1.8, ces chapitres s'ouvrent dans le mode « Comme sur le site », qui reproduit cette présentation.
+- Astuce : faites défiler le chapitre jusqu'en bas avant de rechercher les planches, pour que la présentation enregistrée soit complète.
+
 ## Will of D 1.9.0
 
 - Toutes les qualités, comme dans Aloha : sur les sites qui servent l'image et le son séparément (cas fréquent), Will of D propose désormais chaque qualité, télécharge l'image et le son, puis les réunit en un seul fichier MP4, sans perte.

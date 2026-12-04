@@ -96,8 +96,17 @@ data class Evenement(
 class PleinEcran(val vue: View, val rappel: WebChromeClient.CustomViewCallback)
 
 /** Une planche : son adresse principale et toutes ses autres versions connues (la plus grande sera gardée). */
-data class ImagePage(val url: String, val largeur: Int, val hauteur: Int, val versions: List<String> = emptyList())
-data class ResultatPages(val titre: String, val url: String, val images: List<ImagePage>, val ignorees: Int)
+data class ImagePage(
+    val url: String, val largeur: Int, val hauteur: Int, val versions: List<String> = emptyList(),
+    /** Place de la planche sur la page du site (pixels CSS), pour le mode « Comme sur le site » de Rio Poneglyph. */
+    val x: Int = 0, val y: Int = 0, val largeurAffichee: Int = 0, val hauteurAffichee: Int = 0,
+    val visible: Boolean = true, val fond: String = ""
+)
+data class ResultatPages(
+    val titre: String, val url: String, val images: List<ImagePage>, val ignorees: Int,
+    /** Présentation des planches sur le site (JSON), alignée sur [images] ; vide si inconnue. */
+    val miseEnPage: String = ""
+)
 
 /** Réception des images récupérées depuis la page elle-même (repli face aux sites qui bloquent). */
 interface RecepteurExtraction {
@@ -422,7 +431,14 @@ object Navigateur {
             // Seules des adresses web sont retenues, au plus 12 versions par planche.
             val versions = if (v == null) emptyList() else List(minOf(v.length(), 12)) { k -> v.optString(k) }
                 .filter { it.startsWith("https://") || it.startsWith("http://") }
-            Triple(ImagePage(x.getString("u"), x.optInt("w"), x.optInt("h"), versions), x.optInt("dw"), x.optBoolean("p"))
+            Triple(
+                ImagePage(
+                    x.getString("u"), x.optInt("w"), x.optInt("h"), versions,
+                    x = x.optInt("x"), y = x.optInt("y"), largeurAffichee = x.optInt("dw"), hauteurAffichee = x.optInt("dh"),
+                    visible = x.optBoolean("vis", true), fond = x.optString("f").take(9)
+                ),
+                x.optInt("dw"), x.optBoolean("p")
+            )
         }
         val petites = Reglages.petitesImages
         val candidates = toutes.filter { (img, dw, paresseuse) ->
@@ -440,12 +456,51 @@ object Navigateur {
             val mediane = largeurs[largeurs.size / 2]
             candidates.filter { it.first.largeur == 0 || it.first.largeur >= mediane * 0.55 }
         } else candidates
+        val images = gardees.map { it.first }
         return ResultatPages(
             titre = o.optString("titre"),
             url = o.optString("url"),
-            images = gardees.map { it.first },
-            ignorees = toutes.size - gardees.size
+            images = images,
+            ignorees = toutes.size - gardees.size,
+            miseEnPage = runCatching { miseEnPage(images, o.optInt("lp"), o.optString("fond").take(9)) }.getOrDefault("")
         )
+    }
+
+    private val COULEUR = Regex("^#[0-9a-fA-F]{6}$")
+
+    /**
+     * Présentation des planches telle qu'affichée sur le site : part de la largeur de page, décalage, espace entre
+     * deux planches (plafonné : un grand vide trahit une publicité retirée), couleur de fond, défilement continu ou non.
+     */
+    private fun miseEnPage(images: List<ImagePage>, largeurPage: Int, fondPage: String): String {
+        if (largeurPage <= 0 || images.isEmpty()) return ""
+        val lp = largeurPage.toDouble()
+        val visibles = images.filter { it.visible && it.largeurAffichee > 0 }
+        val continu = visibles.size >= 2
+        val fond = images.map { it.fond }.filter { COULEUR.matches(it) }.groupingBy { it }.eachCount().maxByOrNull { it.value }?.key
+            ?: fondPage.takeIf { COULEUR.matches(it) } ?: "#000000"
+        fun arrondi(v: Double) = Math.round(v * 10000) / 10000.0
+        val planches = JSONArray()
+        var precedente: ImagePage? = null
+        for (img in images) {
+            if (!img.visible || img.largeurAffichee <= 0) {
+                planches.put(JSONObject().put("l", 1.0).put("d", 0.0).put("e", 0.0))
+                continue
+            }
+            val l = (img.largeurAffichee / lp).coerceIn(0.1, 1.0)
+            val d = (img.x / lp).coerceIn(0.0, 1.0 - l)
+            val p = precedente
+            val e = if (!continu || p == null) 0.0 else ((img.y - (p.y + p.hauteurAffichee)) / lp).coerceIn(0.0, 0.15)
+            planches.put(JSONObject().put("l", arrondi(l)).put("d", arrondi(d)).put("e", arrondi(e)))
+            precedente = img
+        }
+        return JSONObject()
+            .put("version", 1)
+            .put("continu", continu)
+            .put("fond", fond.lowercase())
+            .put("largeur_page", largeurPage)
+            .put("planches", planches)
+            .toString()
     }
 
     fun contourner(o: Onglet, fini: () -> Unit) {

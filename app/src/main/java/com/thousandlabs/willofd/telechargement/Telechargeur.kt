@@ -177,8 +177,9 @@ object Telechargeur {
         }
         try {
             var basseDefinition = 0
+            var miseEnPage = ""
             val fichiers: List<String> = if (t.pages) {
-                MoteurPages.telecharger(t, dossier, avance).also { basseDefinition = it.basseDefinition }.noms
+                MoteurPages.telecharger(t, dossier, avance).also { basseDefinition = it.basseDefinition; miseEnPage = it.miseEnPage }.noms
             } else when (t.genreMedia) {
                 GenreMedia.HLS -> listOf(MoteurHls.telecharger(t, dossier, avance))
                 GenreMedia.DASH -> listOf(MoteurDash.telecharger(t, dossier, avance))
@@ -197,6 +198,7 @@ object Telechargeur {
                 fichiers = fichiers,
                 source = t.pageUrl.ifBlank { t.referer },
                 remplace = t.remplace,
+                miseEnPage = miseEnPage,
                 aVerifier = Reglages.verifierAvantEnvoi
             )
             synchronized(verrou) {

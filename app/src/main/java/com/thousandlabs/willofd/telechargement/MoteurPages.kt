@@ -22,7 +22,7 @@ class PagesManquantes(val nb: Int, val total: Int) : RefusSite(
 )
 
 /** Résultat d'un chapitre : fichiers publiés et nombre de planches que le site ne propose qu'en basse définition. */
-class Planches(val noms: List<String>, val basseDefinition: Int)
+class Planches(val noms: List<String>, val basseDefinition: Int, val miseEnPage: String = "")
 
 /**
  * Téléchargement des planches d'un chapitre au format Rio Poneglyph
@@ -296,8 +296,18 @@ object MoteurPages {
             .put("source", t.pageUrl)
             .put("pages", JSONArray(noms))
             .put("pages_manquantes", JSONArray(absentes))
+        // Présentation du site, réduite aux pages réellement obtenues (dans le même ordre que « pages »).
+        val miseEnPage = runCatching {
+            if (t.miseEnPage.isBlank()) "" else {
+                val m = JSONObject(t.miseEnPage)
+                val toutes = m.optJSONArray("planches") ?: JSONArray()
+                m.put("planches", JSONArray(presentes.map { (i, _) -> toutes.optJSONObject(i) ?: JSONObject() }))
+                manifeste.put("mise_en_page", m)
+                m.toString()
+            }
+        }.getOrDefault("")
         File(dossier, Depot.MANIFESTE).writeText(manifeste.toString(2))
-        return Planches(noms, basse)
+        return Planches(noms, basse, miseEnPage)
     }
 
     /** En dessous de cette largeur, une planche est jugée en basse définition (les webtoons font 690 à 800 px). */

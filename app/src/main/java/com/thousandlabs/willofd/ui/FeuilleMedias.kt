@@ -355,8 +355,8 @@ private fun DialoguePreparation(o: Onglet, p: Preparation, onAnnuler: () -> Unit
                 }
                 if (pages) {
                     Text("Sens de lecture", style = MaterialTheme.typography.labelLarge)
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf("vertical" to "Webtoon", "droite-gauche" to "Manga", "gauche-droite" to "BD").forEach { (v, l) ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
+                        listOf("site" to "Comme sur le site", "vertical" to "Webtoon", "droite-gauche" to "Manga", "gauche-droite" to "BD").forEach { (v, l) ->
                             FilterChip(selected = sens == v, onClick = { sens = v }, label = { Text(l) })
                         }
                     }
@@ -406,7 +406,10 @@ private fun DialoguePreparation(o: Onglet, p: Preparation, onAnnuler: () -> Unit
                             } else o2
                         }
                     )
-                    is Preparation.Pages -> commun.copy(images = p.resultat.images.map { it.url }, variantes = p.resultat.images.map { it.versions })
+                    is Preparation.Pages -> commun.copy(
+                        images = p.resultat.images.map { it.url }, variantes = p.resultat.images.map { it.versions },
+                        miseEnPage = p.resultat.miseEnPage
+                    )
                 }
                 Telechargeur.ajouter(if (remplacer && remp != null) t.copy(remplace = remp.cle) else t)
                 if (remplacer && remp != null) o.remplacement = null
