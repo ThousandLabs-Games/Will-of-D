@@ -175,7 +175,8 @@ private val GUIDE = listOf(
             "Chaque téléchargement a sa notification de progression. Pause, reprise, annulation et nouvel essai sont possibles.",
             "Un téléchargement interrompu (réseau, redémarrage) reprend là où il s'était arrêté. Après une coupure, Will of D réessaie seul et repart dès le retour du réseau.",
             "Le bouton Téléchargements de la barre du bas ouvre la file ; un nombre indique les téléchargements en cours.",
-            "Les vidéos sont récupérées par 16 connexions en même temps quand le site l'accepte, y compris pour un téléchargement déjà commencé."
+            "Les vidéos sont récupérées par plusieurs connexions en même temps quand le site l'accepte (jusqu'à 16), y compris pour un téléchargement déjà commencé.",
+            "Le nombre de connexions s'adapte au réseau : sur un Wi-Fi faible, Will of D en ouvre moins pour que chacune avance. La vitesse actuelle s'affiche dans l'avancement, avec la mention « réseau lent » si le débit est faible."
         )
     ),
     Rubrique(
@@ -231,6 +232,15 @@ private val GUIDE = listOf(
 private class Version(val numero: String, val points: List<String>)
 
 private val NOUVEAUTES = listOf(
+    Version(
+        "1.11.0",
+        listOf(
+            "Réseau faible : Will of D adapte désormais le nombre de connexions au débit réel. Il démarre prudemment, en ajoute tant que la vitesse augmente, et en retire dès que des connexions expirent ou sont coupées. Sur un Wi-Fi qui capte mal, les téléchargements avancent au lieu de rester bloqués.",
+            "Sur une bonne connexion, rien ne change : jusqu'à 16 connexions pour une vidéo classique et 12 morceaux à la fois pour une vidéo en streaming.",
+            "L'avancement bouge octet par octet, même pendant un morceau lent, et affiche la vitesse actuelle ; « réseau lent » s'affiche quand le débit est faible.",
+            "Plus de patience face aux coupures : davantage de nouveaux essais, de plus en plus espacés, et la partie déjà reçue d'un bloc est toujours gardée."
+        )
+    ),
     Version(
         "1.10.0",
         listOf(

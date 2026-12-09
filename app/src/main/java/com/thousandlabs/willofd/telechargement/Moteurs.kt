@@ -195,7 +195,7 @@ object MoteurDirect {
     }
 
     /**
-     * Téléchargement en blocs : 16 connexions puisent dans une file de petits blocs et écrivent chacun
+     * Téléchargement en blocs : jusqu'à 16 connexions (selon ce que le réseau supporte, voir [Regulateur]) puisent dans une file de petits blocs et écrivent chacun
      * directement à sa place dans le fichier final (aucun assemblage à la fin). Une connexion lente ne retarde
      * qu'un petit bloc, et les blocs terminés sont notés pour reprendre exactement là où on s'est arrêté.
      */
@@ -234,6 +234,7 @@ object MoteurDirect {
                             while (erreur == null && debut + ecrits <= fin) {
                                 coroutineContext.ensureActive()
                                 try {
+                                  val complet = Regulateur.avec {
                                     val c = Reseau.ouvrir(t.url, a.referer, a.origine, t.agent, "bytes=${debut + ecrits}-$fin", prive = t.prive, cookiesDuSite = a.cookiesDuSite)
                                     var complet = false
                                     try {
@@ -248,11 +249,12 @@ object MoteurDirect {
                                                 var position = debut + ecrits
                                                 while (tamponNio.hasRemaining()) position += canal.write(tamponNio, position)
                                                 ecrits += n
+                                                Regulateur.recu(n)
                                                 val r = recus.addAndGet(n.toLong())
                                                 val maintenant = System.currentTimeMillis()
                                                 val avant = dernier.get()
                                                 if (maintenant - avant > 400 && dernier.compareAndSet(avant, maintenant)) {
-                                                    avance(r.toFloat() / total, r, "Téléchargement de la vidéo")
+                                                    avance(r.toFloat() / total, r, "Téléchargement de la vidéo" + Regulateur.etat())
                                                 }
                                             }
                                         }
@@ -261,15 +263,23 @@ object MoteurDirect {
                                         // Bloc lu jusqu'au bout : la connexion reste ouverte pour le bloc suivant.
                                         if (!complet) c.disconnect()
                                     }
-                                    if (!complet && ++essai >= 6) { erreur = IOException("connexion interrompue, reprise possible"); break }
+                                    complet
+                                  }
+                                    if (!complet) {
+                                        // Bloc coupé en route : ce qui a été reçu est gardé, la suite est redemandée.
+                                        Regulateur.echec()
+                                        if (++essai >= 10) { erreur = IOException("connexion interrompue, reprise possible"); break }
+                                    }
                                 } catch (e: RefusSite) {
                                     // Trop de demandes à la fois (429, 503) : on patiente au lieu d'abandonner.
                                     val passager = e.code == 429 || e.code == 503
                                     if (++essai >= (if (passager) 8 else 3)) { erreur = e; break }
                                     delay((if (passager) 2000L else 1500L) * essai)
                                 } catch (e: IOException) {
-                                    if (++essai >= 6) { erreur = e; break }
-                                    delay(1000L * essai)
+                                    // Réseau faible : moins de connexions à la fois, attente de plus en plus longue.
+                                    Regulateur.echec()
+                                    if (++essai >= 10) { erreur = e; break }
+                                    delay(minOf(10_000L, 1000L * essai))
                                 }
                             }
                             if (debut + ecrits > fin) {
@@ -323,13 +333,14 @@ object MoteurDirect {
                         val n = entree.read(tampon)
                         if (n < 0) break
                         sortie.write(tampon, 0, n)
+                        Regulateur.recu(n)
                         recus += n
                         // Flux sans fin ou taille annoncée fausse : arrêt avant de remplir le téléphone.
                         if ((recus - deja) % (64L * 1024 * 1024) < n) verifierEspace(dossier, 0L)
                         val maintenant = System.currentTimeMillis()
                         if (maintenant - dernier > 400) {
                             dernier = maintenant
-                            avance(if (total > 0) recus.toFloat() / total else null, recus, "Téléchargement de la vidéo")
+                            avance(if (total > 0) recus.toFloat() / total else null, recus, "Téléchargement de la vidéo" + Regulateur.etat())
                         }
                     }
                     sortie.flush()
@@ -593,7 +604,7 @@ object MoteurHls {
     }
 
     /**
-     * Télécharge une liste de morceaux (12 à la fois, connexions réutilisées, reprise après coupure) et les assemble
+     * Télécharge une liste de morceaux (jusqu'à 12 à la fois selon le réseau, connexions réutilisées, reprise après coupure) et les assemble
      * dans « [nom].ts » ou « [nom].mp4 ». Un fichier déjà assemblé lors d'un essai précédent est repris tel quel.
      */
     internal suspend fun telechargerSegments(
@@ -610,7 +621,17 @@ object MoteurHls {
         val faits = AtomicInteger(morceaux.listFiles()?.count { it.name.endsWith(".seg") } ?: 0)
         val octets = AtomicLong(morceaux.listFiles()?.filter { it.name.endsWith(".seg") }?.sumOf { it.length() } ?: 0L)
         val suivant = AtomicInteger(0)
+        val dernier = AtomicLong(0L)
         var erreur: Throwable? = null
+        // Avancement octet par octet : même un morceau lent fait bouger le compteur au lieu de le laisser figé.
+        fun signaler(enCours: Long) {
+            val maintenant = System.currentTimeMillis()
+            val avant = dernier.get()
+            if (maintenant - avant > 400 && dernier.compareAndSet(avant, maintenant)) {
+                avance(debut + part * faits.get() / segments.size, octets.get() + enCours, "$libelle : morceau ${faits.get() + 1} sur ${segments.size}" + Regulateur.etat())
+            }
+        }
+        val enVol = AtomicLong(0L)
 
         coroutineScope {
             repeat(MORCEAUX_SIMULTANES) {
@@ -624,8 +645,15 @@ object MoteurHls {
                         var essai = 0
                         while (true) {
                             coroutineContext.ensureActive()
+                            var partiel = 0L
                             try {
-                                var donnees = Reseau.lireOctets(s.url, a.referer, a.origine, t.agent, s.plage, prive = t.prive, cookiesDuSite = a.cookiesDuSite)
+                                var donnees = Regulateur.avec {
+                                    Reseau.lireOctets(s.url, a.referer, a.origine, t.agent, s.plage, prive = t.prive, cookiesDuSite = a.cookiesDuSite) { n ->
+                                        partiel += n
+                                        signaler(enVol.addAndGet(n.toLong()))
+                                    }
+                                }
+                                enVol.addAndGet(-partiel); partiel = 0L
                                 s.cle?.let { k ->
                                     val uri = k.uri ?: throw RefusSite("Clé du flux introuvable.")
                                     val cle = cles.getOrPut(uri) { Reseau.lireOctets(uri, a.referer, a.origine, t.agent, prive = t.prive, cookiesDuSite = a.cookiesDuSite) }
@@ -639,14 +667,18 @@ object MoteurHls {
                                 if (!tmp.renameTo(fichier)) throw IOException("écriture impossible")
                                 octets.addAndGet(donnees.size.toLong())
                                 val n = faits.incrementAndGet()
-                                avance(debut + part * n / segments.size, octets.get(), "$libelle : morceau $n sur ${segments.size}")
+                                avance(debut + part * n / segments.size, octets.get() + enVol.get(), "$libelle : morceau $n sur ${segments.size}" + Regulateur.etat())
                                 break
                             } catch (e: RefusSite) {
+                                enVol.addAndGet(-partiel)
                                 if (++essai >= 3) { erreur = e; break }
                                 delay(1500L * essai)
                             } catch (e: IOException) {
-                                if (++essai >= 4) { erreur = e; break }
-                                delay(1500L * essai)
+                                enVol.addAndGet(-partiel)
+                                // Réseau faible : moins de morceaux à la fois, attente de plus en plus longue.
+                                Regulateur.echec()
+                                if (++essai >= 8) { erreur = e; break }
+                                delay(minOf(10_000L, 1500L * essai))
                             }
                         }
                     }

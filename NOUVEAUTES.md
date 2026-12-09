@@ -1,3 +1,10 @@
+## Will of D 1.11.0
+
+- Réseau faible : Will of D adapte désormais le nombre de connexions au débit réel. Il démarre prudemment, en ajoute tant que la vitesse augmente, et en retire dès que des connexions expirent ou sont coupées. Sur un Wi-Fi qui capte mal, les téléchargements avancent au lieu de rester bloqués.
+- Sur une bonne connexion, rien ne change : jusqu'à 16 connexions pour une vidéo classique et 12 morceaux à la fois pour une vidéo en streaming.
+- L'avancement bouge octet par octet, même pendant un morceau lent, et affiche la vitesse actuelle ; « réseau lent » s'affiche quand le débit est faible.
+- Plus de patience face aux coupures : davantage de nouveaux essais, de plus en plus espacés, et la partie déjà reçue d'un bloc est toujours gardée.
+
 ## Will of D 1.10.0
 
 - Nouveau sens de lecture « Comme sur le site », proposé par défaut : Will of D enregistre la présentation des planches sur le site (largeur, position, espaces, couleur de fond, défilement ou page par page).

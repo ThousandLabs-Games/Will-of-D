@@ -64,7 +64,7 @@ object Reseau {
         return runCatching { gestionnaire?.getCookie(adresse) }.getOrNull()?.takeIf { it.isNotBlank() }
     }
 
-    private fun lireBorne(c: HttpURLConnection, max: Long): ByteArray {
+    private fun lireBorne(c: HttpURLConnection, max: Long, progres: ((Int) -> Unit)? = null): ByteArray {
         val annonce = c.contentLengthLong
         if (annonce > max) throw RefusSite("Élément trop volumineux")
         c.inputStream.use { entree ->
@@ -77,6 +77,8 @@ object Reseau {
                 total += n
                 if (total > max) throw RefusSite("Élément trop volumineux")
                 sortie.write(tampon, 0, n)
+                Regulateur.recu(n)
+                progres?.invoke(n)
             }
             return sortie.toByteArray()
         }
@@ -146,13 +148,14 @@ object Reseau {
 
     fun lireOctets(
         url: String, referer: String?, origine: String?, agent: String, plage: String? = null, prive: Boolean = false,
-        cookiesDuSite: Boolean = false, image: Boolean = false, grandEcran: Boolean = false
+        cookiesDuSite: Boolean = false, image: Boolean = false, grandEcran: Boolean = false,
+        progres: ((Int) -> Unit)? = null
     ): ByteArray {
         val c = ouvrir(url, referer, origine, agent, plage, prive = prive, cookiesDuSite = cookiesDuSite, image = image, grandEcran = grandEcran)
         var lu = false
         try {
             if (c.responseCode !in 200..299) throw RefusSite("Le site a refusé l'accès (code ${c.responseCode}).", c.responseCode)
-            val octets = lireBorne(c, MAX_OCTETS)
+            val octets = lireBorne(c, MAX_OCTETS, progres)
             lu = true
             return octets
         } finally {
