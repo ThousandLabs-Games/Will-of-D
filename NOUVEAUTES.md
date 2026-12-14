@@ -1,3 +1,9 @@
+## Will of D 1.12.0
+
+- L'icône change enfin toute seule à chaque plage horaire : un réveil Android à l'heure pile (même en mode économie), reprogrammé après un redémarrage, une mise à jour ou un changement d'heure. Plus besoin de la changer à la main.
+- Will of D laissée ouverte en arrière-plan : la nouvelle icône s'affiche à la prochaine extinction de l'écran, ou après 10 minutes sans y revenir. Jamais quand Will of D est à l'écran, pendant un téléchargement ou avec des onglets privés ouverts ; vos onglets sont rouverts ensuite.
+- Réglages, « Icône de l'application » : nouveau bouton « Autoriser en arrière-plan », indispensable sur les téléphones Tecno, Infinix et itel, dont le gestionnaire de batterie bloque les réveils des applications.
+
 ## Will of D 1.11.0
 
 - Réseau faible : Will of D adapte désormais le nombre de connexions au débit réel. Il démarre prudemment, en ajoute tant que la vitesse augmente, et en retire dès que des connexions expirent ou sont coupées. Sur un Wi-Fi qui capte mal, les téléchargements avancent au lieu de rester bloqués.

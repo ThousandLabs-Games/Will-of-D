@@ -26,6 +26,12 @@ class MainActivity : FragmentActivity() {
 
         /** Vrai tant que l'écran de Will of D existe : l'icône ne change pas pendant ce temps. */
         @Volatile var vivante = false
+
+        /** Vrai quand Will of D est à l'écran. */
+        @Volatile var auPremierPlan = false
+
+        /** Moment du passage en arrière-plan (0 : à l'écran ou fermée). */
+        @Volatile var arrierePlanDepuis = 0L
     }
 
     /** Écran demandé depuis une notification (téléchargements). */
@@ -52,6 +58,12 @@ class MainActivity : FragmentActivity() {
         else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
         // Verrouillage actif : l'aperçu de la page n'apparaît jamais dans les applications récentes.
         if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(!(Reglages.capturesBloquees || Verrou.actif))
+    }
+
+    override fun onStart() {
+        super.onStart()
+        auPremierPlan = true
+        arrierePlanDepuis = 0L
     }
 
     override fun onResume() {
@@ -110,6 +122,9 @@ class MainActivity : FragmentActivity() {
 
     override fun onStop() {
         super.onStop()
+        auPremierPlan = false
+        if (!isChangingConfigurations) arrierePlanDepuis = System.currentTimeMillis()
+        runCatching { Navigateur.enregistrer() }
         if (!isChangingConfigurations && IconeDuMoment.aChanger(this)) runCatching { IconeDuMoment.programmerBientot(applicationContext) }
     }
 

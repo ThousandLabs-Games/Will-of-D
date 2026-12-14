@@ -197,9 +197,11 @@ fun EcranIcone(onRetour: () -> Unit) {
             Spacer(Modifier.height(8.dp))
             CarteInfo(
                 Icons.Outlined.Schedule,
-                "Pour ne jamais interrompre votre navigation, l'icône change seulement quand Will of D est fermée (balayée des applications récentes). Les téléchargements continuent normalement.",
+                "L'icône change toute seule à l'heure de chaque plage. Si Will of D est restée ouverte en arrière-plan, elle change à la prochaine extinction de l'écran (ou après 10 minutes sans y revenir), jamais pendant un téléchargement ni avec des onglets privés ouverts. Vos onglets sont rouverts ensuite.",
                 modifier = Modifier.padding(horizontal = 16.dp)
             )
+            Spacer(Modifier.height(8.dp))
+            FiabiliteIcone(contexte)
             if (IconeDuMoment.aChanger(contexte)) {
                 Button(onClick = { confirmer = true }, modifier = Modifier.padding(16.dp).fillMaxWidth()) {
                     Text("Appliquer maintenant")
@@ -287,6 +289,38 @@ fun EcranIcone(onRetour: () -> Unit) {
                 }) { Text("Appliquer") }
             },
             dismissButton = { TextButton(onClick = { confirmer = false }) { Text("Annuler") } }
+        )
+    }
+}
+
+/**
+ * Sur les téléphones Tecno, Infinix et itel, le gestionnaire de batterie (Phone Master) bloque
+ * les réveils des applications : sans autorisation, l'icône ne change qu'à l'ouverture.
+ */
+@Composable
+private fun FiabiliteIcone(contexte: android.content.Context) {
+    val pm = contexte.getSystemService(android.content.Context.POWER_SERVICE) as android.os.PowerManager
+    var libre by remember { mutableStateOf(runCatching { pm.isIgnoringBatteryOptimizations(contexte.packageName) }.getOrDefault(true)) }
+    Column(Modifier.padding(horizontal = 16.dp)) {
+        Text(
+            if (libre) "Will of D peut se réveiller en arrière-plan : l'icône changera à l'heure."
+            else "Le téléphone limite Will of D en arrière-plan : l'icône risque de ne changer qu'à l'ouverture. Autorisez-la ci-dessous.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Spacer(Modifier.height(8.dp))
+        if (!libre) OutlinedButton(onClick = {
+            runCatching {
+                contexte.startActivity(android.content.Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, android.net.Uri.parse("package:" + contexte.packageName)))
+            }.onFailure { runCatching { contexte.startActivity(android.content.Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) } }
+            libre = true
+        }, modifier = Modifier.fillMaxWidth()) { Text("Autoriser en arrière-plan") }
+        OutlinedButton(onClick = {
+            runCatching { contexte.startActivity(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:" + contexte.packageName))) }
+        }, modifier = Modifier.fillMaxWidth()) { Text("Ouvrir les réglages de Will of D") }
+        Text(
+            "Sur un téléphone Tecno : dans les réglages de Will of D, activez « Démarrage automatique » (ou Phone Master › Gestion du démarrage automatique) et réglez la batterie sur « Pas de restriction ». Évitez de « nettoyer » Will of D avec Phone Master : cela annule ses réveils jusqu'à la prochaine ouverture.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(vertical = 8.dp)
         )
     }
 }

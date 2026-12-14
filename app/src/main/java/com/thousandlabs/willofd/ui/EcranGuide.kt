@@ -216,7 +216,10 @@ private val GUIDE = listOf(
             "« Selon l'heure » : pour chaque plage, touchez l'heure de début pour la changer, puis l'icône pour la choisir. Elles se succèdent dans cet ordre au fil de la journée.",
             "Ajoutez ou retirez des plages à votre guise ; « Par défaut » rétablit 6 h, 12 h, 18 h et 21 h.",
             "Vous pouvez aussi garder une seule icône en permanence.",
-            "L'icône change quand Will of D est fermée, pour ne pas interrompre la navigation. « Appliquer maintenant » la change tout de suite en fermant l'application."
+            "L'icône change toute seule à l'heure de chaque plage, sans ouvrir Will of D, même après un redémarrage du téléphone.",
+            "Si Will of D est restée ouverte en arrière-plan, le changement attend la prochaine extinction de l'écran (ou 10 minutes sans y revenir), jamais pendant un téléchargement ni avec des onglets privés ouverts. Vos onglets sont rouverts ensuite.",
+            "« Appliquer maintenant » la change tout de suite en fermant l'application.",
+            "Sur un téléphone Tecno : touchez « Autoriser en arrière-plan » sur cet écran, activez le démarrage automatique de Will of D dans Phone Master et évitez de la « nettoyer », sinon le téléphone bloque ses réveils."
         )
     ),
     Rubrique(
@@ -232,6 +235,14 @@ private val GUIDE = listOf(
 private class Version(val numero: String, val points: List<String>)
 
 private val NOUVEAUTES = listOf(
+    Version(
+        "1.12.0",
+        listOf(
+            "L'icône change enfin toute seule à chaque plage horaire : un réveil Android à l'heure pile (même en mode économie), reprogrammé après un redémarrage, une mise à jour ou un changement d'heure. Plus besoin de la changer à la main.",
+            "Will of D laissée ouverte en arrière-plan : la nouvelle icône s'affiche à la prochaine extinction de l'écran, ou après 10 minutes sans y revenir. Jamais quand Will of D est à l'écran, pendant un téléchargement ou avec des onglets privés ouverts ; vos onglets sont rouverts ensuite.",
+            "Réglages, « Icône de l'application » : nouveau bouton « Autoriser en arrière-plan », indispensable sur les téléphones Tecno, Infinix et itel, dont le gestionnaire de batterie bloque les réveils des applications."
+        )
+    ),
     Version(
         "1.11.0",
         listOf(

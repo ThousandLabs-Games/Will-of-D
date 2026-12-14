@@ -1,8 +1,15 @@
 package com.thousandlabs.willofd
 
+import android.app.AlarmManager
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.os.Build
+import android.os.PowerManager
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
@@ -115,36 +122,113 @@ object IconeDuMoment {
         return ((suivant - h) * 60L - m).coerceAtLeast(1)
     }
 
-    /** Vérification toutes les 15 minutes et réveil au prochain changement de plage. */
+    /** Heure exacte (en millisecondes) du prochain changement de plage. */
+    private fun prochainePlageA(): Long {
+        val c = Calendar.getInstance()
+        c.set(Calendar.SECOND, 5); c.set(Calendar.MILLISECOND, 0)
+        c.add(Calendar.MINUTE, minutesAvantProchainePlage().toInt())
+        return c.timeInMillis
+    }
+
+    /**
+     * Peut-on changer l'icône maintenant sans gêner ? Oui si Will of D est fermée ; si elle est
+     * en arrière-plan, seulement écran éteint ou après 10 minutes sans y revenir. Jamais quand
+     * elle est à l'écran, pendant un téléchargement (vérifié dans [appliquer]) ni avec des onglets
+     * privés ouverts. Les autres onglets sont restaurés à la réouverture.
+     */
+    fun momentPropice(context: Context): Boolean {
+        if (!MainActivity.vivante) return true
+        if (MainActivity.auPremierPlan) return false
+        // Les onglets privés ne sont jamais gardés : on ne ferme pas l'application tant qu'il y en a.
+        if (runCatching { com.thousandlabs.willofd.navigateur.Navigateur.onglets.any { it.prive } }.getOrDefault(true)) return false
+        val ecranEteint = runCatching { !(context.getSystemService(Context.POWER_SERVICE) as PowerManager).isInteractive }.getOrDefault(false)
+        val depuis = MainActivity.arrierePlanDepuis
+        return ecranEteint || (depuis > 0 && System.currentTimeMillis() - depuis >= 10 * 60_000L)
+    }
+
+    /** Change l'icône si elle n'est plus la bonne et si le moment s'y prête. */
+    fun essayer(context: Context) {
+        if (aChanger(context) && momentPropice(context)) appliquer(context)
+    }
+
+    /**
+     * Trois filets de sécurité pour que l'icône change toute seule :
+     * 1. un réveil Android à l'heure pile de chaque plage (il passe même en mode économie) ;
+     * 2. une vérification toutes les 15 minutes en secours ;
+     * 3. un contrôle à chaque extinction de l'écran, si Will of D est restée en arrière-plan.
+     * Le réveil est reprogrammé après un redémarrage, une mise à jour ou un changement d'heure.
+     */
     fun programmer(context: Context) {
         val wm = WorkManager.getInstance(context)
         wm.enqueueUniquePeriodicWork(
             "icone_du_moment", ExistingPeriodicWorkPolicy.UPDATE,
             PeriodicWorkRequestBuilder<TravailIcone>(15, TimeUnit.MINUTES).build()
         )
+        wm.cancelUniqueWork("icone_plage") // remplacé par le réveil Android, plus ponctuel
         programmerProchainePlage(context)
+        ecouterExtinction(context)
     }
 
     fun programmerProchainePlage(context: Context) {
-        val req = OneTimeWorkRequestBuilder<TravailIcone>()
-            .setInitialDelay(minutesAvantProchainePlage() + 1, TimeUnit.MINUTES)
-            .setInputData(workDataOf("plage" to true))
-            .build()
-        WorkManager.getInstance(context).enqueueUniqueWork("icone_plage", ExistingWorkPolicy.REPLACE, req)
+        val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val pi = PendingIntent.getBroadcast(
+            context, 7401, Intent(context, RecepteurIcone::class.java).setAction(RecepteurIcone.ACTION_PLAGE),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val a = prochainePlageA()
+        runCatching {
+            if (Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, a, pi)
+            else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, a, pi)
+        }.onFailure { runCatching { am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, a, pi) } }
     }
 
-    /** Après la sortie de l'application : le changement se fait une minute plus tard, application fermée. */
+    private var recepteurEcran: BroadcastReceiver? = null
+
+    private fun ecouterExtinction(context: Context) {
+        if (recepteurEcran != null) return
+        val r = object : BroadcastReceiver() {
+            override fun onReceive(c: Context, i: Intent) { runCatching { essayer(c.applicationContext) } }
+        }
+        runCatching {
+            androidx.core.content.ContextCompat.registerReceiver(
+                context.applicationContext, r, IntentFilter(Intent.ACTION_SCREEN_OFF),
+                androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED
+            )
+            recepteurEcran = r
+        }
+    }
+
+    /** Après la sortie de l'application : essai une minute plus tard, puis après 10 minutes d'absence. */
     fun programmerBientot(context: Context) {
-        val req = OneTimeWorkRequestBuilder<TravailIcone>().setInitialDelay(1, TimeUnit.MINUTES).build()
-        WorkManager.getInstance(context).enqueueUniqueWork("icone_bientot", ExistingWorkPolicy.REPLACE, req)
+        val wm = WorkManager.getInstance(context)
+        wm.enqueueUniqueWork("icone_bientot", ExistingWorkPolicy.REPLACE,
+            OneTimeWorkRequestBuilder<TravailIcone>().setInitialDelay(1, TimeUnit.MINUTES).build())
+        wm.enqueueUniqueWork("icone_apres_pause", ExistingWorkPolicy.REPLACE,
+            OneTimeWorkRequestBuilder<TravailIcone>().setInitialDelay(11, TimeUnit.MINUTES).build())
     }
 }
 
 class TravailIcone(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
-        // Changer d'icône pendant que l'écran de Will of D est ouvert fermerait l'application : on attend.
-        if (!MainActivity.vivante) IconeDuMoment.appliquer(applicationContext)
-        if (inputData.getBoolean("plage", false)) runCatching { IconeDuMoment.programmerProchainePlage(applicationContext) }
+        IconeDuMoment.essayer(applicationContext)
+        // le réveil de la prochaine plage est vérifié à chaque passage (s'il a été annulé par le téléphone)
+        runCatching { IconeDuMoment.programmerProchainePlage(applicationContext) }
         return Result.success()
+    }
+}
+
+/** Réveil de plage horaire, redémarrage du téléphone, mise à jour de Will of D, changement d'heure. */
+class RecepteurIcone : BroadcastReceiver() {
+    companion object { const val ACTION_PLAGE = "com.thousandlabs.willofd.ICONE_PLAGE" }
+
+    override fun onReceive(context: Context, intent: Intent) {
+        val app = context.applicationContext
+        when (intent.action) {
+            ACTION_PLAGE, Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED,
+            Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED, "android.intent.action.QUICKBOOT_POWERON" -> {
+                runCatching { IconeDuMoment.essayer(app) }
+                runCatching { IconeDuMoment.programmer(app) }
+            }
+        }
     }
 }
